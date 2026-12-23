@@ -232,11 +232,12 @@ export function callPlay(
 	previous?: Concept,
 	selected = -1,
 	coverage = -1,
+	flip?: boolean,
 ) {
 	const choices = book.filter((c) => c !== previous);
 	const concept =
 		book[selected] ?? choices[Math.floor(random() * choices.length)];
-	const mirror = random() < 0.5;
+	const mirror = flip ?? random() < 0.5;
 	const scheme =
 		coverage >= 0 ? coverage : Math.floor(random() * coverages.length);
 	const weak = Math.floor(random() * 4);
@@ -495,6 +496,57 @@ function leadTime(p: Play, id: Target, release: number) {
 	}
 	return (lo + hi) / 2;
 }
+// Simulate pursuit once at catch time. Replay, clock and ball spot all use
+// the same samples, even if the renderer misses the frame of contact.
+function runAfterCatch(p: Play, id: Target, arrival: number, gap: number) {
+	const [x, z] = receiver(p, id, arrival);
+	const goal = 105 - p.yardLine;
+	if (z >= goal) return;
+	const dt = 1 / 30;
+	const trail: Path = [[0, x, z]];
+	const chase: Path[] = Array.from({ length: 7 }, (_, i) => [
+		[0, ...defense(p, i + 4, arrival)],
+	]);
+	let seconds = 0,
+		tackler = -1;
+	const turn = 0.26 + 0.19 * clamp((4 - gap) / 2);
+	for (let n = 1; n <= 480; n++) {
+		seconds = n * dt;
+		const [, a, b] = trail[n - 1];
+		const speed = 7.46 * clamp((seconds - turn) / 0.57);
+		const depth = Math.min(goal, b + speed * dt);
+		const lane = a - Math.sign(a) * Math.min(Math.abs(a), speed * dt * 0.12);
+		trail.push([seconds, lane, depth]);
+		for (const [i, path] of chase.entries()) {
+			const [, cx, cz] = path[n - 1];
+			const dx = lane - cx,
+				dz = depth - cz;
+			const lead = (Math.min(4, Math.abs(dx) * 0.6) * speed) / 8;
+			const length = Math.hypot(dx, dz + lead);
+			const pace = (i < 2 ? 7 : 8.49) * clamp((seconds - 0.09) / 0.32);
+			const f = (pace * dt) / Math.max(length, 0.01);
+			const next: Point = [cx + dx * f, cz + (dz + lead) * f];
+			path.push([seconds, ...next]);
+			if (Math.hypot(lane - next[0], depth - next[1]) < 0.94) tackler = i + 4;
+		}
+		if (depth >= goal) {
+			tackler = -1;
+			break;
+		}
+		if (tackler !== -1) break;
+	}
+	const depth = trail[trail.length - 1][2];
+	return {
+		seconds,
+		tackler,
+		gain:
+			depth >= goal
+				? 100 - p.yardLine
+				: Math.min(99 - p.yardLine, Math.round(depth - 5)),
+		runner: (t: number) => follow(trail, t),
+		pursuer: (i: number, t: number) => follow(chase[i - 4], t),
+	};
+}
 export function resolve(p: Play, time: number, key?: Target) {
 	const t = Math.min(time, p.deadline);
 	const open = targets.filter((id) => nearest(p, id, t).gap > 2.2);
@@ -520,7 +572,13 @@ export function resolve(p: Play, time: number, key?: Target) {
 				: gap < 2.2 || p.hands < 0.06
 					? "Drop"
 					: "Completion";
-	const gain = Math.round(z - 5);
+	const runout =
+		result === "Completion" ? runAfterCatch(p, key, arrival, gap) : undefined;
+	const airYards = Math.min(
+		Math.round(z - 5),
+		runout?.gain ?? 100 - p.yardLine,
+	);
+	const gain = runout?.gain ?? airYards;
 	return {
 		result,
 		t,
@@ -530,7 +588,9 @@ export function resolve(p: Play, time: number, key?: Target) {
 		flight,
 		arrival,
 		gain,
-		duration: flight + 1.25,
+		airYards,
+		runout,
+		duration: flight + (runout?.seconds ?? 0) + 1.25,
 	};
 }
 export const runWindow = 1.45;

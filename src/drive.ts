@@ -46,7 +46,7 @@ export function summary(p: Play, end: Ending) {
 			? `Pressure got home. Check ${end.open.join(" or ")} earlier.`
 			: "All three were covered when pressure arrived.";
 	if (end.result === "Completion")
-		return `${gain} yd · ${final || (first ? "First down" : "Short of the sticks")}`;
+		return `${gain} yd · ${gain - end.airYards} after catch · ${final || (first ? "First down" : "Short of the sticks")}`;
 	if (end.result === "Drop")
 		return "The receiver got hands on it but lost control.";
 	if (end.open.includes(end.target))

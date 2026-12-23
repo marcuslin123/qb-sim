@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en">
-<head><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23071925'/%3E%3Cpath d='M8 48Q12 9 56 16Q52 55 8 48' fill='%23c2fa39'/%3E%3C/svg%3E"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pocket Read · QB Sim</title></head>
+<head><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23071925'/%3E%3Cpath d='M8 48Q12 9 56 16Q52 55 8 48' fill='%23c2fa39'/%3E%3C/svg%3E"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QB Sim</title></head>
 <body>
 <canvas></canvas>
 <section id="game" hidden>
@@ -17,11 +17,17 @@
 <h1>Pocket<br><span>Read</span></h1>
 <p id="info">Scan the field. Read the defense. Make the throw.</p>
 <div id="stats" hidden></div>
-<div class="actions"><button id="start">Start Training <svg width="28" height="22" viewBox="0 0 28 22" fill="none" stroke="currentColor" stroke-width="2.8"><path d="M1 11H25M16 2L25 11L16 20"/></svg></button>
-<button id="drive">Play a drive</button><button id="watch" hidden>Watch replay</button></div>
+<div class="actions"><button id="full">Play game <span>↗</span></button><button id="start">Training <svg width="28" height="22" viewBox="0 0 28 22" fill="none" stroke="currentColor" stroke-width="2.8"><path d="M1 11H25M16 2L25 11L16 20"/></svg></button>
+<button id="drive">Single drive</button><button id="watch" hidden>Watch replay</button></div>
 <p id="error" role="alert"></p>
 </article>
 </main>
+<section id="playbook" hidden>
+<div class="calltop"><div><div class="eyebrow">Offense &nbsp; / &nbsp; Playbook</div><h2>Call your play</h2></div><div id="fieldSpot"></div></div>
+<div id="cards"></div>
+<div class="callfoot"><div><strong>Choose 1–8</strong> or click a route. Press Space to snap before the play clock expires.</div><button id="timeout">Timeout · T</button><button id="quitCall">Menu</button></div>
+<div id="news"></div></section>
+<section id="scores" hidden><div class="us">Home <strong id="us"></strong></div><div class="them">Away <strong id="them"></strong></div><div id="period"></div><div id="time"></div><div id="count"></div></section>
 <footer><div><svg width="18" height="26" viewBox="0 0 18 26" stroke="white" fill="none" stroke-width="1.7"><rect x="1" y="1" width="16" height="24" rx="8"/><path d="M9 5V11"/></svg>Look</div><div><kbd>Space</kbd> Snap</div><div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> Throw</div><div id="give"><kbd>H</kbd> Handoff</div><div><kbd>Esc</kbd> Pause</div></footer>
 <dialog id="settings"><form method="dialog">
 <div class="dialoghead">Training settings<button aria-label="Close">×</button></div>
@@ -29,7 +35,7 @@
 <label>Field shadows<input id="shadows" type="checkbox" checked></label>
 <label>Practice play<select id="calls"><option value="-1">Shuffle plays</option></select></label>
 <label>Practice defense<select id="looks"><option value="-1">Shuffle coverages</option></select></label>
-<p>Practice lets you repeat a read. In a drive, start at your 25 and reach the end zone before a turnover. Drive calls and coverages are randomized.</p>
+<p>Play Game runs four 2-minute quarters. You have 20 seconds to call and snap. Use T for one of two timeouts per half. Go for it on fourth down. Touchdowns earn 7. Ties go to paired overtime drives.</p><p>Practice lets you repeat a read. In a drive, start at your 25 and reach the end zone before a turnover. Drive calls and coverages are randomized.</p>
 <p>Scan with the mouse. After the snap, press 1–3 to pass or H while it’s green to hand off. Press Esc to pause.</p>
 <button class="apply">Done</button></form></dialog>
 <section id="film" hidden><div id="filmTitle"></div><div class="strip">

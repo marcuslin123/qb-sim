@@ -28,3 +28,5 @@ The same Chrome browser check also verifies a six-play scoring drive, a new driv
 Keep the Vite base relative. The local release is the contents of dist, previewed under /qb-sim/. No server-side game logic or external asset hosts are required.
 
 Run `node tests/motion.mjs` for four full plays with camera movement. Add `--video` to capture a muted WebM in evidence. Measure frame rates separately with recording disabled.
+
+Run `node tests/game.mjs` with preview running to verify the title, playbook, timeout, delay penalty, yards after catch, replay, four quarters and restart. Pass a deployed URL as the first argument to check a release. Keep possession and clock rules in src/match.ts and cover them in tests/match.test.ts.

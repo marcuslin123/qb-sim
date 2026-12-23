@@ -104,7 +104,7 @@ try {
 		assert.match(await page.locator("#status").textContent(), /catch point/);
 		await shot(`${result}-catch`);
 		await step(510, `${result}-finish`);
-		await step(790);
+		await step(12500);
 		await review(result);
 		if (result === "Completion") {
 			const stats = await page.locator("#stats").innerText();
@@ -163,7 +163,7 @@ try {
 	assert.match(await page.locator("#status").textContent(), /Pass in flight/);
 	await step(375, "deep-catch");
 	assert.match(await page.locator("#status").textContent(), /catch point/);
-	await step(1300);
+	await step(12500);
 	await review("Completion");
 	await page.click("#home");
 	await page.evaluate(() => {
@@ -176,7 +176,7 @@ try {
 		await page.keyboard.press("Space");
 		await step(ms);
 		await page.keyboard.press("2");
-		await step(3100);
+		await step(15000);
 		await page.locator("main.review").waitFor();
 		console.log(
 			"Drive",

@@ -4,7 +4,11 @@ An 11-on-11 desktop quarterback trainer. The game runs in the browser with a mou
 
 ## Play
 
-**Start Training** shuffles situations. Open Settings to isolate a route concept or coverage. **Play a Drive** starts at your own 25 and carries the ball spot, down and distance through the series. Score before a turnover. Sacks cost five yards. Completions are spotted at the catch.
+**Play Game** puts you on offense for four two-minute quarters. Pick a route card with the mouse or its number key and snap within 20 seconds. A delay backs you up five yards or half the distance to your goal. T calls a timeout (two per half). The clock runs between plays after a tackle, starting when you open the playbook. Review and replay are untimed.
+
+Go for every fourth down. Touchdowns count for seven, safeties for two. The visitors’ possessions are simulated, including their opening drive of the second half. A regulation tie gives each team a possession from the opposing 25, repeated until one team leads after both possessions.
+
+**Start Training** shuffles situations. Open Settings to isolate a route concept or coverage. **Play a Drive** starts at your own 25 and carries the ball spot, down and distance through the series. Score before a turnover. Sacks cost five yards. On a completion, watch the receiver run until a defender closes in or he scores. The next snap uses the final spot.
 
 1. Read the call and locate the yellow line to gain. Move the mouse to scan. The numbered markers correspond to the three targets.
 2. Press Space. The camera centers on the snap, then releases as the ball reaches your hands.

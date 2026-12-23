@@ -1,3 +1,13 @@
+import {
+	newGame,
+	period,
+	preSnap,
+	playLimit,
+	scorePlay,
+	clockText,
+	liveSeconds,
+	type Match,
+} from "./match";
 import "./style.css";
 import { advance, kickoff, situation, summary } from "./drive";
 import { enable, soundFX } from "./audio";
@@ -39,6 +49,16 @@ const drive = get("drive"),
 	watch = get("watch"),
 	home = get("home"),
 	stats = get("stats");
+const full = get("full"),
+	scores = get("scores"),
+	playbook = get("playbook");
+let match: Match | undefined;
+let selected = 0,
+	callStart = 0,
+	spent = 0,
+	calling = false,
+	mirror = false,
+	warning = 0;
 const film = get("film"),
 	scrub = input("scrub");
 let driving = false,
@@ -108,24 +128,152 @@ function huddle() {
 	get("concept").textContent = `${play.formation} / ${play.concept.name}`;
 	get("read").textContent =
 		`H / Run ${play.runSide < 0 ? "left" : "right"} · Read #${play.runSide < 0 ? 54 : 58}`;
-	const diagram = get("routes");
-	diagram.innerHTML = play.paths
+	get("routes").innerHTML = routes(play);
+}
+function routes(p: typeof play) {
+	return p.paths
 		.map((path, i) => {
 			const points = path.map(([, x, z]) => [110 + x * 4, 113 - z * 2.6]);
-			return (
-				'<polyline points="' +
-				points.join(" ") +
-				'" fill="none" stroke="#bffc41" stroke-width="2.3" marker-end="url(#arrow)"/><text text-anchor="middle" x="' +
-				points[0][0] +
-				'" y="' +
-				(points[0][1] + 16) +
-				'" fill="white">' +
-				(i + 1) +
-				"</text>"
-			);
+			const last = points.at(-1) as number[];
+			return `<polyline points="${points.join(" ")}" fill="none" stroke="#bffc41" stroke-width="2.3"/><circle cx="${last[0]}" cy="${last[1]}" r="3.5" fill="#bffc41"/><text font-size="16" text-anchor="middle" x="${points[0][0]}" y="${points[0][1] + 16}" fill="white">${i + 1}</text>`;
 		})
 		.join("");
 }
+function scoreBar(wait = 0, live = 0, pre = false) {
+	if (!match) return;
+	const remaining = Math.max(0, Math.ceil(playLimit - wait));
+	const time = match.time - (match.running ? wait : 0) - live;
+	const labels: Record<string, string> = {
+		us: String(match.us),
+		them: String(match.them),
+		period: period(match),
+		time: match.quarter > 4 ? "" : clockText(time),
+		count: match.over
+			? "FT"
+			: pre
+				? `PLAY ${remaining}`
+				: `TO ${match.timeouts}`,
+	};
+	for (const [id, text] of Object.entries(labels))
+		if (get(id).textContent !== text) get(id).textContent = text;
+	get("time").classList.toggle(
+		"urgent",
+		!match.over && match.quarter <= 4 && time <= 15,
+	);
+	get("count").classList.toggle("urgent", pre && remaining <= 5);
+	if (pre && remaining <= 5 && remaining !== warning) {
+		warning = remaining;
+		soundFX("snap");
+	}
+}
+function waitSeconds() {
+	return spent + (performance.now() - callStart) / 1000;
+}
+function clockExpired(wait: number) {
+	if (!match || (wait < playLimit && (!match.running || wait < match.time)))
+		return false;
+	preSnap(match, wait);
+	calling = false;
+	phase = "review";
+	ending = undefined;
+	playbook.hidden = true;
+	overlay(
+		"Game clock",
+		match.over
+			? verdict()
+			: match.notes[0].startsWith("Delay")
+				? "Delay of game"
+				: "Quarter break",
+		`${match.notes.join(" · ")}\n${match.over ? "" : situation(match.spot)}`,
+		match.over ? "Play again" : "Call play",
+	);
+	report();
+	watch.hidden = true;
+	scoreBar();
+	if (document.pointerLockElement === canvas) document.exitPointerLock();
+	return true;
+}
+function verdict() {
+	return !match || match.us === match.them
+		? "Final"
+		: match.us > match.them
+			? "Victory"
+			: "Defeat";
+}
+function callTick() {
+	if (!calling) return;
+	const time = waitSeconds();
+	if (clockExpired(time)) return;
+	scoreBar(time, 0, true);
+	frame = requestAnimationFrame(callTick);
+}
+function choose(i: number) {
+	if (!calling || clockExpired(waitSeconds())) return;
+	selected = i;
+	capture();
+}
+function choosePlay() {
+	if (!match) return;
+	menu.hidden = game.hidden = true;
+	playbook.hidden = false;
+	scores.hidden = false;
+	calling = true;
+	spent = warning = 0;
+	callStart = performance.now();
+	mirror = Math.random() < 0.5;
+	get("fieldSpot").textContent =
+		situation(match.spot) +
+		"\n" +
+		(match.spot.down === 4
+			? "Fourth down · Must convert"
+			: match.running
+				? "Clock running"
+				: "Clock stopped");
+	get("news").textContent =
+		match.notes.join("  /  ") ||
+		"Four quarters · No kicks · 7 points per touchdown";
+	const cards = get("cards");
+	cards.replaceChildren();
+	for (const [i] of book.entries()) {
+		const option = callPlay(() => (mirror ? 0.2 : 0.7), undefined, i);
+		const card = document.createElement("button");
+		card.className = "choice";
+		card.innerHTML = `<div class="row"><strong>${option.concept.name}</strong><kbd>${i + 1}</kbd></div><svg viewBox="0 0 220 126">${routes(option)}</svg><div class="row"><small>${option.formation}</small><small>H · ${mirror ? "Left" : "Right"}</small></div>`;
+		card.onclick = () => choose(i);
+		cards.append(card);
+	}
+	updateTimeout();
+	callTick();
+}
+function updateTimeout() {
+	if (!match) return;
+	const button = get("timeout") as HTMLButtonElement;
+	button.disabled = !match.timeouts;
+	button.textContent = `T · Timeout (${match.timeouts})`;
+}
+function timeout() {
+	const wait = waitSeconds();
+	if (!match?.timeouts || clockExpired(wait)) return;
+	preSnap(match, wait);
+	match.running = false;
+	match.timeouts--;
+	spent = warning = 0;
+	callStart = performance.now();
+	get("fieldSpot").textContent =
+		`${situation(match.spot)}\nTimeout · Clock stopped`;
+	get("news").textContent = "Timeout · Play clock reset";
+	updateTimeout();
+	soundFX("whistle");
+}
+get("timeout").onclick = timeout;
+get("quitCall").onclick = () => home.click();
+full.onclick = () => {
+	match = newGame();
+	driving = false;
+	phase = "menu";
+	enable(sound);
+	choosePlay();
+};
 function audioLabel() {
 	get("sound").setAttribute("aria-pressed", String(sound));
 	(get("sound").lastElementChild as HTMLElement).textContent = sound
@@ -149,7 +297,7 @@ try {
 	draw(play, 0, 0, 0);
 } catch {
 	get("error").textContent = "Enable WebGL 2 and reload to train.";
-	start.hidden = drive.hidden = true;
+	start.hidden = drive.hidden = full.hidden = true;
 }
 
 function overlay(
@@ -162,7 +310,7 @@ function overlay(
 	game.hidden = true;
 	menu.hidden = false;
 	menu.className = "review";
-	drive.hidden = true;
+	drive.hidden = full.hidden = true;
 	home.hidden = false;
 	watch.hidden = phase !== "review";
 	stats.hidden = phase !== "review";
@@ -174,6 +322,10 @@ function overlay(
 function finish(end: Ending) {
 	phase = "review";
 	const state = advance(play, end);
+	if (match) {
+		scorePlay(match, play, end);
+		scoreBar();
+	}
 	if (driving) {
 		series = state.next;
 		final = state.final;
@@ -205,19 +357,44 @@ function finish(end: Ending) {
 			" · " +
 			(end.open.join(", ") || "None");
 	const outcome = driving ? final || `Next · ${situation(series)}` : action;
-	overlay(
-		`${driving ? "Play" : "Rep"} ${rep}   /   ${outcome}`,
-		final === "Touchdown" ? "Touchdown" : heading,
-		`${play.concept.name}  /  ${coverages[play.scheme]}  /  ${sack ? pressure : driving ? action : situation(play)}
+	if (!match)
+		overlay(
+			`${driving ? "Play" : "Rep"} ${rep}   /   ${outcome}`,
+			final === "Touchdown" ? "Touchdown" : heading,
+			`${play.concept.name}  /  ${coverages[play.scheme]}  /  ${sack ? pressure : driving ? action : situation(play)}
 ${timing}${read}
 ${summary(play, end)}`,
-		final ? "New Drive" : driving ? "Next Down" : "Next Rep",
-	);
+			final ? "New Drive" : driving ? "Next Down" : "Next Rep",
+		);
+	if (match) {
+		const next = match.over ? verdict() : situation(match.spot);
+		const last = state.final || heading;
+		const info = [
+			`${play.concept.name} / ${coverages[play.scheme]} / ${action}`,
+			timing + read,
+			summary(play, end),
+			match.notes.join(" · "),
+		].filter(Boolean);
+		overlay(
+			`Play ${rep}   /   ${match.over ? last : next}`,
+			match.over ? verdict() : last,
+			info.join("\n"),
+			match.over ? "Play again" : "Call play",
+		);
+	}
 	report();
 	document.exitPointerLock();
 }
 function render() {
 	const t = phase === "live" ? (performance.now() - snap) / 1000 : 0;
+	if (match) {
+		if (phase === "ready" && clockExpired(waitSeconds())) return;
+		scoreBar(
+			phase === "ready" ? waitSeconds() : 0,
+			ending ? Math.min(t, liveSeconds(ending)) : t,
+			phase === "ready",
+		);
+	}
 	if (phase === "live" && t < secured) {
 		const f = Math.min(t / 0.26, 1);
 		const center = 1 - f * f * (3 - 2 * f);
@@ -242,7 +419,9 @@ function render() {
 			: ending
 				? ending.target
 					? t >= ending.arrival
-						? "At the catch point"
+						? ending.runout && t > ending.arrival + 0.38
+							? "After catch"
+							: "At the catch point"
 						: "Pass in flight"
 					: "Contact"
 				: phase === "ready"
@@ -250,7 +429,9 @@ function render() {
 					: t < secured
 						? "Snap"
 						: "Live";
-	const status = `${driving ? "Down" : "Rep"} ${driving ? play.down : rep}  /  ${state}`;
+	const status = match
+		? `${situation(play)}  /  ${state}`
+		: `${driving ? "Down" : "Rep"} ${driving ? play.down : rep}  /  ${state}`;
 	if (get("status").textContent !== status) get("status").textContent = status;
 	if (phase === "live") {
 		const prev = history.at(-1)?.[0] || 0;
@@ -270,15 +451,31 @@ function render() {
 	frame = requestAnimationFrame(render);
 }
 start.onclick = () => {
+	if (match && phase === "review") {
+		if (match.over) {
+			rep = 0;
+			totals = { ...blankTotals };
+			match = newGame();
+		}
+		choosePlay();
+	} else capture();
+};
+function capture() {
 	get("error").textContent = "";
 	canvas.requestPointerLock()?.catch(lockError);
 	enable(sound);
-};
+}
 drive.onclick = () => {
 	driving = true;
 	start.click();
 };
 home.onclick = () => {
+	cancelAnimationFrame(frame);
+	match = undefined;
+	calling = false;
+	full.hidden = false;
+	playbook.hidden = scores.hidden = true;
+	menu.hidden = false;
 	phase = "menu";
 	driving = false;
 	rep = 0;
@@ -291,10 +488,15 @@ home.onclick = () => {
 	get("kicker").textContent = "Quarterback trainer";
 	title.innerHTML = "Pocket<br><span>Read</span>";
 	get("info").textContent = "Scan the field. Read the defense. Make the throw.";
-	(start.firstChild as Text).textContent = "Start Training";
+	(start.firstChild as Text).textContent = "Training";
 	enable(false);
 };
 function lockError(reason: unknown) {
+	if (calling) {
+		get("news").textContent =
+			"Mouse capture blocked. Wait a moment and click your play again.";
+		return;
+	}
 	if (reason instanceof Error && reason.name === "NotAllowedError") {
 		get("error").textContent =
 			"Mouse capture paused by the browser. Wait a moment and click again.";
@@ -307,6 +509,11 @@ document.addEventListener("pointerlockerror", (e) => {
 });
 document.addEventListener("pointerlockchange", () => {
 	if (document.pointerLockElement === canvas) {
+		if (calling) {
+			cancelAnimationFrame(frame);
+			calling = false;
+			playbook.hidden = true;
+		} else if (match) callStart = performance.now();
 		if (phase === "menu" || phase === "review") {
 			if (final) {
 				rep = 0;
@@ -317,10 +524,12 @@ document.addEventListener("pointerlockchange", () => {
 			play = callPlay(
 				Math.random,
 				rep ? play.concept : undefined,
-				driving ? -1 : Number(input("calls").value),
-				driving ? -1 : Number(input("looks").value),
+				match ? selected : driving ? -1 : Number(input("calls").value),
+				driving || match ? -1 : Number(input("looks").value),
+				match ? mirror : undefined,
 			);
 			if (driving) Object.assign(play, series);
+			if (match) Object.assign(play, match.spot);
 			history.length = 0;
 			ending = undefined;
 			huddle();
@@ -336,12 +545,15 @@ document.addEventListener("pointerlockchange", () => {
 		get("status").textContent =
 			`Rep ${rep}  /  ${phase === "ready" ? "Pre-snap" : "Live"}`;
 		board.hidden = prompt.hidden = phase === "live";
-		prompt.textContent = "Space  /  Snap ball";
+		prompt.textContent = match?.timeouts
+			? "Space  /  Snap     ·     T  /  Timeout"
+			: "Space  /  Snap ball";
 		render();
 	} else if (phase === "ready" || phase === "live") {
+		if (match && phase === "ready") spent = waitSeconds();
 		elapsed = phase === "live" ? performance.now() - snap : 0;
 		overlay(
-			`Rep ${rep}`,
+			match ? situation(play) : `Rep ${rep}`,
 			"Paused",
 			"Click resume to recapture the mouse.",
 			"Resume",
@@ -372,10 +584,23 @@ document.addEventListener("keydown", (e) => {
 		get("closeFilm").click();
 		return;
 	}
-	if (e.repeat || document.pointerLockElement !== canvas) return;
+	if (e.repeat) return;
+	if (calling) {
+		if (e.code === "KeyT") timeout();
+		if (/^[1-8]$/.test(e.key)) choose(Number(e.key) - 1);
+		return;
+	}
+	if (document.pointerLockElement !== canvas) return;
+	if (match && phase === "ready" && e.code === "KeyT") timeout();
 	if (e.code === "Escape") return document.exitPointerLock();
 	if (phase === "ready" && e.code === "Space") {
 		e.preventDefault();
+		if (match) {
+			const wait = waitSeconds();
+			if (clockExpired(wait)) return;
+			preSnap(match, wait);
+			match.running = false;
+		}
 		snap = performance.now();
 		phase = "live";
 		preYaw = yaw;

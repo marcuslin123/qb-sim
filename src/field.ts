@@ -341,6 +341,10 @@ export function createField(canvas: HTMLCanvasElement, labels: HTMLElement[]) {
 		const exchange = run ? ease((age - 0.115) / 0.265) : 0;
 		const chase = run ? ease((age - 0.38) / 1.05) : 0;
 		const impact = pass ? t - pass.arrival : -10;
+		const carry = impact >= 0 ? pass?.runout : undefined;
+		const sprint = carry ? ease((impact - 0.13) / 0.53) : 0;
+		const stop = carry ? ease((impact - carry.seconds) / 0.44) : 0;
+		const down = carry && carry.tackler >= 0 ? stop : 0;
 		const clock = pass
 			? Math.min(t, pass.arrival)
 			: run
@@ -407,7 +411,21 @@ export function createField(canvas: HTMLCanvasElement, labels: HTMLElement[]) {
 				{ lean, plant, look: -lean * 0.59 },
 			);
 		}
-		if (pass && settle) offense[pass.target - 1].root.position.add(gatherStep);
+		if (carry && pass) {
+			const wr = offense[pass.target - 1];
+			const face = Math.atan2(mark[0], -mark[1]);
+			const pace = sprint * (1 - stop);
+			wr.move(
+				carry.runner(impact),
+				face * (1 - sprint),
+				t,
+				0.04 + 0.15 * down,
+				0.93 - 0.4 * sprint,
+				pace,
+			);
+			wr.root.rotation.x = -1.24 * down;
+		} else if (pass && settle)
+			offense[pass.target - 1].root.position.add(gatherStep);
 		const rush = rushIndex(p);
 		for (const [i, d] of defenders.entries()) {
 			let at = defense(p, i, run ? Math.min(clock, p.deadline) : clock);
@@ -491,6 +509,29 @@ export function createField(canvas: HTMLCanvasElement, labels: HTMLElement[]) {
 					plant: line ? 0 : 0.45 * (1 - speed),
 				},
 			);
+			if (carry && i >= 4) {
+				const at = carry.pursuer(i, impact),
+					target = carry.runner(impact);
+				const theta = Math.atan2(at[0] - target[0], target[1] - at[1]);
+				const yaw = d.root.rotation.y;
+				const face =
+					yaw +
+					Math.atan2(Math.sin(theta - yaw), Math.cos(theta - yaw)) *
+						ease(impact / 0.31);
+				const hit = i === carry.tackler;
+				d.move(
+					at,
+					face,
+					t,
+					0.13,
+					hit ? ease((impact - carry.seconds + 0.32) / 0.32) : 0,
+					ease(impact / 0.3) * (1 - stop),
+				);
+				if (hit) {
+					d.root.rotateX(-0.97 * down);
+					d.root.position.y += 0.15 * down;
+				}
+			}
 			if (run && i === run.tackler) {
 				d.move(
 					at,
@@ -665,6 +706,12 @@ export function createField(canvas: HTMLCanvasElement, labels: HTMLElement[]) {
 					ball.rotation.set(0.45, facing, 0);
 				}
 			}
+			if (carry) {
+				const carrier = offense[pass.target - 1].root;
+				const tuck = carrier.localToWorld(new T.Vector3(0.21, 1.25, -0.35));
+				ball.position.lerp(tuck, ease(impact / 0.28));
+				ball.quaternion.slerp(carrier.quaternion, sprint);
+			}
 			// Track behind the spiral, slowing down on the approach to the catch.
 			const deep = ease((airborne - 1.08) / 0.76);
 			// Leave space behind a long spiral so the camera never overtakes it.
@@ -690,6 +737,17 @@ export function createField(canvas: HTMLCanvasElement, labels: HTMLElement[]) {
 			const old = camera.quaternion.clone();
 			camera.lookAt(look);
 			camera.quaternion.slerp(old, 1 - ease((age - 0.14) / 0.21));
+			if (carry) {
+				const target = world(carry.runner(impact), 1 - 0.44 * down);
+				const track = ease(impact / 0.72);
+				const initial = camera.quaternion.clone();
+				camera.position.lerp(
+					target.clone().add(new T.Vector3(-Math.sign(mark[0]) * 2, 2.1, 5.3)),
+					track,
+				);
+				camera.lookAt(target);
+				camera.quaternion.slerp(initial, 1 - track);
+			}
 		}
 		if (t < 0.32)
 			offense[5].reachHands(ball.position, 1 - ease((t - 0.11) / 0.21), true);
@@ -715,8 +773,8 @@ export function createField(canvas: HTMLCanvasElement, labels: HTMLElement[]) {
 				qb.root.rotation.x = fall * 1.34;
 				qb.root.position.z = fall * 0.24;
 			}
-			const focusZ = Math.max(9, Math.min(21, -ball.position.z * 0.6));
-			camera.position.set(0, 32, 21);
+			const focusZ = Math.max(9, -ball.position.z * 0.77);
+			camera.position.set(0, 32, 21 - Math.max(0, focusZ - 20));
 			camera.lookAt(0, 0, -focusZ);
 		}
 		camera.updateMatrixWorld();
