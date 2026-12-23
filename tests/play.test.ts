@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+	airTime,
+	arc,
+	windup,
 	callPlay,
 	blockers,
 	defense,
@@ -108,5 +111,30 @@ test("a drive advances the chains, stops at the goal and ends on turnovers", asy
 	const score = advance(goal, resolve(p, 1.15, 3));
 	assert.equal(score.gain, 2);
 	assert.equal(score.final, "Touchdown");
-	assert.equal(advance(kickoff, resolve(p, 2, 2)).next.down, 1);
+	assert.equal(advance(kickoff, resolve(p, 1.7, 2)).next.down, 1);
+});
+
+test("distance adds airtime and loft, with a descending spiral at the catch", () => {
+	const times = [10, 20, 30, 40].map(airTime);
+	assert.ok(times[0] < 0.8 && times[3] > 2);
+	for (const [i, t] of times.entries()) {
+		assert.equal(arc(t, 0).lift, 0);
+		assert.equal(arc(t, 1).lift, 0);
+		assert.ok(arc(t, 0).slope > 0 && arc(t, 1).slope < 0);
+		if (i)
+			assert.ok(
+				t > times[i - 1] && arc(t, 0.5).lift > arc(times[i - 1], 0.5).lift,
+			);
+	}
+});
+test("the ball leads a deep receiver to his arrival position", () => {
+	const p = callPlay(() => 0.59, undefined, 5, 2);
+	const pass = resolve(p, 2.8, 1);
+	assert.ok(pass.target);
+	const range = Math.hypot(...receiver(p, 1, pass.arrival));
+	assert.ok(range > Math.hypot(...receiver(p, 1, pass.t)) + 10);
+	assert.ok(
+		Math.abs(pass.flight - windup - airTime(Math.hypot(range - 1.26, 0.24))) <
+			0.001,
+	);
 });

@@ -2,6 +2,8 @@ import * as T from "three";
 import { player } from "./player";
 import {
 	clamp,
+	arc,
+	windup,
 	blend,
 	mix,
 	blockers,
@@ -113,13 +115,22 @@ function stadium(scene: T.Scene) {
 	stands.colorSpace = T.SRGBColorSpace;
 	stands.wrapS = T.MirroredRepeatWrapping;
 	stands.repeat.x = -4;
-	const canopy = new T.Mesh(
-		new T.SphereGeometry(141, 48, 28),
-		new T.MeshBasicMaterial({ color: 0x081d42, side: T.BackSide }),
-	);
-	scene.add(canopy);
+	// Curve only the sky over the camera so high throws never expose
+	// the top of the stadium panorama.
+	const panorama = new T.CylinderGeometry(115, 115, 64, 128, 32, true);
+	const vertices = panorama.attributes.position;
+	for (let i = 0; i < vertices.count; i++) {
+		const height = vertices.getY(i);
+		const bend = Math.max(0, (height - 9) / 23) ** 2;
+		vertices.setXYZ(
+			i,
+			vertices.getX(i) * (1 - bend),
+			height + 52 * bend,
+			vertices.getZ(i) * (1 - bend),
+		);
+	}
 	const bowl = new T.Mesh(
-		new T.CylinderGeometry(115, 115, 64, 128, 1, true),
+		panorama,
 		new T.MeshBasicMaterial({ map: stands, side: T.BackSide }),
 	);
 	bowl.position.y = 29;
@@ -615,18 +626,20 @@ export function createField(canvas: HTMLCanvasElement, labels: HTMLElement[]) {
 			ball.quaternion.slerp(gripRotation, ease((f - 0.84) / 0.16));
 		}
 		if (pass) {
-			const f = clamp((age - 0.13) / (pass.flight - 0.13));
+			const airborne = pass.flight - windup;
+			const f = clamp((age - windup) / airborne);
+			const { lift, slope } = arc(airborne, f);
 			const origin = new T.Vector3(0.24, 1.85, -0.78).applyAxisAngle(
 				new T.Vector3(0, 1, 0),
 				facing,
 			);
 			const air = origin.clone().lerp(catchPoint, f);
-			air.y += 4 * f * (1 - f) * (0.76 + pass.flight * 0.85);
+			air.y += lift;
 			ball.position.lerp(air, ease(age / 0.14));
 			const tangent = catchPoint.clone().sub(origin);
-			tangent.y += 4 * (1 - 2 * f) * (0.76 + pass.flight * 0.85);
+			tangent.y += slope;
 			const gripRotation = ball.quaternion.clone();
-			spiral(ball, tangent, 6.2 * f * (pass.flight - 0.13));
+			spiral(ball, tangent, 6.2 * f * airborne);
 			ball.quaternion.slerp(gripRotation, 1 - ease(age / 0.14));
 			if (impact >= 0) {
 				if (pass.result === "Drop" || pass.result === "Deflection") {
@@ -653,7 +666,13 @@ export function createField(canvas: HTMLCanvasElement, labels: HTMLElement[]) {
 				}
 			}
 			// Track behind the spiral, slowing down on the approach to the catch.
-			const follow = ease((f - 0.09) / 0.94);
+			const deep = ease((airborne - 1.08) / 0.76);
+			// Leave space behind a long spiral so the camera never overtakes it.
+			const follow = mix(
+				ease((f - 0.09) / 0.94),
+				(f - 0.115 * Math.sin(Math.PI * f)) * ease(f / 0.5),
+				deep,
+			);
 			const view = catchPoint.clone().normalize();
 			view.y = 0;
 			view.normalize();
@@ -661,8 +680,13 @@ export function createField(canvas: HTMLCanvasElement, labels: HTMLElement[]) {
 			if (contest) behind.addScaledVector(across, -1.25);
 			behind.y = 2.15;
 			camera.position.lerp(behind, follow);
-			camera.position.y += 0.73 * Math.sin(Math.PI * follow);
-			const look = ball.position.clone().lerp(catchPoint, 0.36);
+			camera.position.y +=
+				0.73 * Math.sin(Math.PI * follow) + deep * lift * 0.56;
+			// Weight viewing directions, not positions. The distant receiver would
+			// otherwise pull the aim off the nearby ball at the apex.
+			const look = ball.position.clone().sub(camera.position).normalize();
+			const downfield = catchPoint.clone().sub(camera.position).normalize();
+			look.lerp(downfield, 0.31).add(camera.position);
 			const old = camera.quaternion.clone();
 			camera.lookAt(look);
 			camera.quaternion.slerp(old, 1 - ease((age - 0.14) / 0.21));

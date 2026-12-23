@@ -96,7 +96,13 @@ try {
 		await step(ms);
 		await page.keyboard.press(key);
 		await step(400, `${result}-flight`);
-		await step(840, `${result}-catch`);
+		for (let tick = 0; tick < 35; tick++) {
+			await step(50);
+			if ((await page.locator("#status").textContent()).includes("catch point"))
+				break;
+		}
+		assert.match(await page.locator("#status").textContent(), /catch point/);
+		await shot(`${result}-catch`);
 		await step(510, `${result}-finish`);
 		await step(790);
 		await review(result);
@@ -142,19 +148,29 @@ try {
 	await page.keyboard.press("Escape");
 	await page.click("#home");
 	await page.click("#setup");
-	await page.selectOption("#calls", "2");
-	await page.selectOption("#looks", "1");
+	await page.selectOption("#calls", "5");
+	await page.selectOption("#looks", "2");
 	await shot("settings");
 	await page.click(".apply");
 	await enter();
-	assert.match(await page.locator("#concept").textContent(), /Flood/);
-	await page.keyboard.press("Escape");
+	assert.match(await page.locator("#concept").textContent(), /Seam curl/);
+	await page.keyboard.press("Space");
+	await step(3500);
+	await page.keyboard.press("1");
+	await step(600, "deep-rise");
+	await step(870, "deep-apex");
+	await step(1000, "deep-descent");
+	assert.match(await page.locator("#status").textContent(), /Pass in flight/);
+	await step(375, "deep-catch");
+	assert.match(await page.locator("#status").textContent(), /catch point/);
+	await step(1300);
+	await review("Completion");
 	await page.click("#home");
 	await page.evaluate(() => {
 		Math.random = () => 0.12;
 	});
 	await page.click("#drive");
-	for (const [i, ms] of [2000, 1800, 2000, 1800, 2000, 1000].entries()) {
+	for (const [i, ms] of [1700, 1500, 1700, 1500, 1700, 800].entries()) {
 		if (i) await enter();
 		await page.locator("#prompt").waitFor();
 		await page.keyboard.press("Space");

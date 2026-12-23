@@ -470,6 +470,31 @@ function nearest(p: Play, id: Target, t: number) {
 	}
 	return { gap, marker };
 }
+export const windup = 0.13;
+// Field distances are in yards. Give longer throws more loft and a lower
+// average horizontal speed, while keeping a quick release on short routes.
+export function airTime(yards: number) {
+	return Math.max(0.66, 0.25 + 0.039 * yards + 0.00027 * yards * yards);
+}
+export function arc(airborne: number, f: number) {
+	const gravity = 9.81 / 0.9144;
+	const k = 0.5 * gravity * airborne * airborne;
+	return { lift: k * f * (1 - f), slope: k * (1 - 2 * f) };
+}
+function leadTime(p: Play, id: Target, release: number) {
+	// Find the time when the ball and moving target reach the same point.
+	// The QB releases .78 yd forward and the receiver reaches back .48 yd.
+	let lo = 0,
+		hi = 4;
+	for (let i = 0; i < 16; i++) {
+		const mid = (lo + hi) / 2;
+		const position = receiver(p, id, release + windup + mid);
+		const distance = Math.hypot(Math.hypot(...position) - 1.26, 0.24);
+		if (airTime(distance) > mid) lo = mid;
+		else hi = mid;
+	}
+	return (lo + hi) / 2;
+}
 export function resolve(p: Play, time: number, key?: Target) {
 	const t = Math.min(time, p.deadline);
 	const open = targets.filter((id) => nearest(p, id, t).gap > 2.2);
@@ -481,8 +506,7 @@ export function resolve(p: Play, time: number, key?: Target) {
 			target: null,
 			duration: 1.65,
 		};
-	const from = receiver(p, key, t);
-	const flight = 0.5 + Math.hypot(...from) / 34;
+	const flight = windup + leadTime(p, key, t);
 	const arrival = t + flight;
 	const { marker, gap } = nearest(p, key, arrival);
 	const [x, z] = receiver(p, key, arrival);
