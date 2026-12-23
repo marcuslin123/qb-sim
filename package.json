@@ -1,0 +1,26 @@
+{
+  "name": "pocket-read",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome lint src tests",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "build": "vite build --base=./",
+    "preview": "vite preview --base=/qb-sim/"
+  },
+  "dependencies": {
+    "@fontsource/anton": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@types/node": "^22.20.8",
+    "@types/three": "^0.188.0",
+    "playwright": "^1.66.1",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6"
+  }
+}
