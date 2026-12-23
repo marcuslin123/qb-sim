@@ -21,4 +21,4 @@ Esc pauses a rep or closes replay. Menu ends the session. Sound, sensitivity and
 
 Use Node 24 and npm. Run `npm ci` and `npm run dev` for development. For the static build, run `npm run build` then `npm run preview -- --host 127.0.0.1 --strictPort`. Open [the local preview](http://127.0.0.1:4173/qb-sim/). Vite emits relative asset URLs for a repository subpath. See AGENTS.md for verification commands.
 
-The players, stadium geometry, turf, rigs, ball and sound effects are generated locally. The cover and stadium panorama are generated artwork. Three.js renders the scene. Anton and Barlow Condensed are bundled through Fontsource.
+The players, stadium geometry, turf, rigs, ball and contact effects are generated locally. The crowd uses two bundled stereo excerpts from [D.jones’s stadium recording](https://freesound.org/people/D.jones/sounds/528799/) (CC0). The cover and stadium panorama are generated artwork. Three.js renders the scene. Anton and Barlow Condensed are bundled through Fontsource.

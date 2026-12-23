@@ -10,7 +10,7 @@ import {
 } from "./match";
 import "./style.css";
 import { advance, kickoff, situation, summary } from "./drive";
-import { enable, soundFX } from "./audio";
+import { enable, react, soundFX } from "./audio";
 import { createField } from "./field";
 import {
 	book,
@@ -263,7 +263,6 @@ function timeout() {
 		`${situation(match.spot)}\nTimeout · Clock stopped`;
 	get("news").textContent = "Timeout · Play clock reset";
 	updateTimeout();
-	soundFX("whistle");
 }
 get("timeout").onclick = timeout;
 get("quitCall").onclick = () => home.click();
@@ -336,7 +335,7 @@ function finish(end: Ending) {
 	if (end.result === "Sack") totals.sacks++;
 	if (end.result === "Interception") totals.interceptions++;
 	if (state.first && state.final !== "Touchdown") totals.firsts++;
-	soundFX(state.first || end.result === "Completion" ? "score" : "whistle");
+
 	const run = end.result === "Handoff",
 		sack = end.result === "Sack";
 	const action = run ? "Run" : sack ? "Sack" : `Receiver ${end.target}`;
@@ -436,14 +435,29 @@ function render() {
 	if (phase === "live") {
 		const prev = history.at(-1)?.[0] || 0;
 		if (prev < secured && t >= secured) soundFX("catch");
-		if (ending?.target && prev < ending.arrival && t >= ending.arrival)
-			soundFX("catch");
-		if (
-			ending?.result === "Handoff" &&
-			prev < ending.t + ending.contact &&
-			t >= ending.t + ending.contact
-		)
-			soundFX("hit");
+		if (ending) {
+			const crossed = (at: number) => prev < at && t >= at;
+			if (ending.target && crossed(ending.arrival)) {
+				soundFX("catch");
+				if (ending.result === "Interception") react("pick");
+				else if (ending.result !== "Completion") react("stop");
+				else if (ending.runout)
+					react(ending.airYards >= play.yards ? "first" : "catch");
+			}
+			if (crossed(liveSeconds(ending))) {
+				if (ending.result === "Handoff" || ending.result === "Completion") {
+					if (play.yardLine + ending.gain >= 100) react("touchdown");
+					else {
+						soundFX("hit");
+						if (
+							ending.result === "Handoff" ||
+							(ending.airYards < play.yards && ending.gain >= play.yards)
+						)
+							react(ending.gain >= play.yards ? "first" : "stop");
+					}
+				} else if (ending.result === "Sack") react("stop");
+			}
+		}
 		history.push([t, yaw, pitch]);
 	}
 	drawFrame(t, yaw, pitch, ending);
@@ -607,6 +621,7 @@ document.addEventListener("keydown", (e) => {
 		prePitch = pitch;
 		board.hidden = true;
 		soundFX("snap");
+		react("snap");
 		prompt.hidden = true;
 	} else if (phase === "live" && !ending && e.code === "KeyH") {
 		ending = handoff(play, (performance.now() - snap) / 1000);
@@ -616,6 +631,7 @@ document.addEventListener("keydown", (e) => {
 		if (!ending && t >= secured) {
 			ending = resolve(play, t, Number(e.key) as Target);
 			soundFX("throw");
+			react("pass");
 		}
 	}
 });
