@@ -15,6 +15,8 @@ try {
 		if (["error", "warning"].includes(e.type())) console.error(e.text());
 	});
 	page.setDefaultTimeout(6000);
+	// Keep the original release timings for these deterministic classic-touch fixtures.
+	await page.addInitScript(() => localStorage.setItem("qb-classic", "1"));
 	await page.goto("http://127.0.0.1:4173/qb-sim/");
 	const shot = (name) =>
 		page.screenshot({ path: `evidence/${name}.jpg`, quality: 90 });

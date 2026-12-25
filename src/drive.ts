@@ -12,8 +12,10 @@ export function situation({ yardLine, down, yards }: typeof kickoff) {
 export function advance(p: typeof kickoff, end: Ending) {
 	const gain =
 		end.result === "Sack"
-			? -5
-			: end.result === "Completion" || end.result === "Handoff"
+			? end.gain
+			: end.result === "Scramble" ||
+					end.result === "Completion" ||
+					end.result === "Handoff"
 				? Math.min(end.gain, 100 - p.yardLine)
 				: 0;
 	const yardLine = p.yardLine + gain;
@@ -37,6 +39,9 @@ export function advance(p: typeof kickoff, end: Ending) {
 }
 export function summary(p: Play, end: Ending) {
 	const { gain, first, final } = advance(p, end);
+	if (end.result === "Scramble")
+		return `QB run · ${gain} yd · ${final || (first ? "First down" : "Short of the sticks")}`;
+	if (end.target && end.style === "Away") return "Thrown away · Clock stopped";
 	if (end.result === "Handoff")
 		return end.loaded
 			? "The linebacker filled the edge. Look for a quick pass."

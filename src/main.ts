@@ -1,5 +1,16 @@
 import {
-	newGame,
+	loadCareer,
+	storeCareer,
+	stages,
+	opponents,
+	rating,
+	seasonResult,
+	clutch,
+	challenges,
+	challengeEnd,
+} from "./career";
+import {
+	opening,
 	period,
 	preSnap,
 	playLimit,
@@ -9,6 +20,7 @@ import {
 	type Match,
 } from "./match";
 import "./style.css";
+import "./theme.css";
 import { advance, kickoff, situation, summary } from "./drive";
 import { enable, react, soundFX } from "./audio";
 import { createField } from "./field";
@@ -22,6 +34,10 @@ import {
 	secured,
 	type Ending,
 	type Target,
+	pocket,
+	stepPocket,
+	throwType,
+	scramble,
 } from "./play";
 
 const get = (id: string) => document.getElementById(id) as HTMLElement;
@@ -72,6 +88,10 @@ const blankTotals = {
 	firsts: 0,
 	sacks: 0,
 	interceptions: 0,
+
+	passYards: 0,
+	td: 0,
+	longest: 0,
 };
 let totals = { ...blankTotals };
 const history: [number, number, number][] = [];
@@ -96,19 +116,25 @@ try {
 	}
 } catch {}
 get("setup").onclick = () => settings.showModal();
+get("details").onclick = () => {
+	clearTimeout(autoNext);
+	menu.classList.remove("broadcast");
+	get("ticker").hidden = true;
+};
 input("sense").oninput = () => {
 	get("percent").textContent = `${input("sense").value}%`;
 };
 get("percent").textContent = `${input("sense").value}%`;
-settings.onclose = save;
+
 function drawFrame(
 	time: number,
 	y: number,
 	x: number,
 	end?: Ending,
 	wide = false,
+	highlight = false,
 ) {
-	draw(play, time, y, x, end, wide, input("shadows").checked);
+	draw(play, time, y, x, end, wide, input("shadows").checked, highlight);
 }
 function report() {
 	stats.hidden = false;
@@ -135,7 +161,7 @@ function routes(p: typeof play) {
 		.map((path, i) => {
 			const points = path.map(([, x, z]) => [110 + x * 4, 113 - z * 2.6]);
 			const last = points.at(-1) as number[];
-			return `<polyline points="${points.join(" ")}" fill="none" stroke="#bffc41" stroke-width="2.3"/><circle cx="${last[0]}" cy="${last[1]}" r="3.5" fill="#bffc41"/><text font-size="16" text-anchor="middle" x="${points[0][0]}" y="${points[0][1] + 16}" fill="white">${i + 1}</text>`;
+			return `<polyline points="${points.join(" ")}" fill="none" stroke="#50dcff" stroke-width="2.3"/><circle cx="${last[0]}" cy="${last[1]}" r="3.5" fill="#50dcff"/><text font-size="16" text-anchor="middle" x="${points[0][0]}" y="${points[0][1] + 16}" fill="white">${i + 1}</text>`;
 		})
 		.join("");
 }
@@ -173,6 +199,8 @@ function clockExpired(wait: number) {
 	if (!match || (wait < playLimit && (!match.running || wait < match.time)))
 		return false;
 	preSnap(match, wait);
+	if (match.over) saveFinish(match);
+	ticker(match);
 	calling = false;
 	phase = "review";
 	ending = undefined;
@@ -185,7 +213,7 @@ function clockExpired(wait: number) {
 				? "Delay of game"
 				: "Quarter break",
 		`${match.notes.join(" · ")}\n${match.over ? "" : situation(match.spot)}`,
-		match.over ? "Play again" : "Call play",
+		match.over ? (season ? "Season" : "Play again") : "Call play",
 	);
 	report();
 	watch.hidden = true;
@@ -209,10 +237,13 @@ function callTick() {
 }
 function choose(i: number) {
 	if (!calling || clockExpired(waitSeconds())) return;
+	get("ticker").hidden = true;
 	selected = i;
 	capture();
 }
 function choosePlay() {
+	clearTimeout(autoNext);
+	get("ticker").hidden = true;
 	if (!match) return;
 	menu.hidden = game.hidden = true;
 	playbook.hidden = false;
@@ -230,8 +261,14 @@ function choosePlay() {
 				? "Clock running"
 				: "Clock stopped");
 	get("news").textContent =
-		match.notes.join("  /  ") ||
-		"Four quarters · No kicks · 7 points per touchdown";
+		(match.drives.length
+			? opponentName +
+				" · Tends toward " +
+				["Pressure defense", "Man coverage", "Zone defense"][
+					opponents.indexOf(opponentName) % 3
+				]
+			: match.notes.join("  /  ")) ||
+		"Visitors receive first · Four quarters · 7 per touchdown";
 	const cards = get("cards");
 	cards.replaceChildren();
 	for (const [i] of book.entries()) {
@@ -266,13 +303,175 @@ function timeout() {
 }
 get("timeout").onclick = timeout;
 get("quitCall").onclick = () => home.click();
-full.onclick = () => {
-	match = newGame();
+const career = loadCareer(),
+	hub = get("hub") as HTMLDialogElement;
+const select = (id: string) => get(id) as HTMLSelectElement;
+let season = false,
+	challenge = -1,
+	opponentName = "Storm",
+	tickerTimer = 0,
+	autoNext = 0;
+const passing = select("passing");
+try {
+	passing.selectedIndex = Number(localStorage.getItem("qb-classic")) || 0;
+} catch {}
+select("level").selectedIndex = career.level;
+select("kit").selectedIndex = career.kit;
+function refresh() {
+	get("career").textContent =
+		`${career.wins} W    /    ${career.games - career.wins} L     ·     ${career.td} TD     ·     ${rating(career)}  Rating`;
+	const kits = select("kit").options;
+	kits[1].disabled = career.wins < 1;
+	kits[2].disabled = !career.stars.some(Boolean);
+	kits[1].text = kits[1].disabled ? "Midnight · Win a game" : "Midnight";
+	kits[2].text = kits[2].disabled ? "Violet · Win a challenge" : "Violet";
+}
+refresh();
+settings.onclose = () => {
+	career.level = select("level").selectedIndex;
+	career.kit = select("kit").selectedIndex;
+	try {
+		localStorage.setItem("qb-classic", String(passing.selectedIndex));
+	} catch {}
+	storeCareer(career);
+	save();
+};
+function show(title: string, content: string) {
+	get("heading").textContent = title;
+	get("options").innerHTML = content;
+	hub.showModal();
+}
+get("dismiss").onclick = () => hub.close();
+get("record").onclick = () => {
+	const c = career;
+	const rows = [
+		["Record", `${c.wins} W / ${c.games - c.wins} L`],
+		["Passer rating", rating(c)],
+		["Completions", `${c.complete} / ${c.passes}`],
+		["Passing yards", c.yards],
+		["Touchdowns / Picks", `${c.td} / ${c.picks}`],
+		["Longest completion", `${c.longest} yd`],
+		["Championships", c.titles],
+		["Clutch stars", `${c.stars.reduce((a, b) => a + b, 0)} / 21`],
+	];
+	show(
+		"Career",
+		rows
+			.map(
+				([name, value]) =>
+					`<div class="metric">${name}<span>${value}</span></div>`,
+			)
+			.join("") +
+			"<p>Completed games and seasons on this device. Practice and challenges are separate.</p>",
+	);
+};
+get("clutch").onclick = () => {
+	show(
+		"Clutch mode",
+		challenges
+			.map(
+				([name, detail], i) =>
+					`<button><div>${name}<small>${detail}</small></div><span>${"★".repeat(career.stars[i])}${"☆".repeat(3 - career.stars[i])}</span></button>`,
+			)
+			.join("") +
+			"<p>Win for one star. Avoid sacks and interceptions for the other two. Single-drive challenges end on a turnover.</p>",
+	);
+	get("options")
+		.querySelectorAll("button")
+		.forEach((button, i) => {
+			button.onclick = () => begin(false, i);
+		});
+};
+get("season").onclick = () => {
+	show(
+		`Season · ${career.seasonWins} wins`,
+		`<p>${career.last ? `${career.last} · ` : ""}Win at least two of four games to qualify. Then survive the semifinal and championship.</p>` +
+			opponents
+				.map(
+					(name, i) =>
+						`<div class="metric">${stages[i]}<span>${i === career.week ? "▶ " : ""}${name}</span></div>`,
+				)
+				.join("") +
+			'<button id="week">Play ' +
+			stages[career.week] +
+			" <span>→</span></button>",
+	);
+	get("week").onclick = () => begin(true);
+};
+function ticker(m: Match) {
+	clearTimeout(tickerTimer);
+	const el = get("ticker"),
+		d = m.drives.at(-1);
+	el.hidden = true;
+	if (!d) return;
+	get("them").dataset.before = String(m.them - d.points);
+	get("driveTeam").textContent = `${opponentName} · Opponent possession`;
+	const result = d.points
+		? "Touchdown  +7"
+		: d.seconds && !m.time && m.quarter <= 4
+			? "Time expired"
+			: "Defense holds";
+	const bar = get("advance");
+	bar.style.marginLeft = `${d.start}%`;
+	bar.style.width = `${d.finish - d.start}%`;
+	get("driveInfo").textContent =
+		`${d.start > 50 ? `Opp ${100 - d.start}` : `Own ${d.start}`}  →  ${d.finish === 100 ? "End zone" : d.finish > 50 ? `Opp ${100 - d.finish}` : `Own ${d.finish}`}   /   ${d.finish - d.start} yd   ·   ${d.seconds ? clockText(d.seconds) : "OT"}`;
+	el.hidden = false;
+	get("driveResult").textContent = "Drive in progress";
+	const detail = get("driveInfo").textContent;
+	get("driveInfo").textContent = `Starting at ${detail.split("  →")[0]}`;
+	tickerTimer = window.setTimeout(() => {
+		if (el.hidden) return;
+		get("driveResult").textContent = result;
+		get("driveInfo").textContent = detail;
+		if (d.points) react("pick");
+		tickerTimer = window.setTimeout(() => {
+			el.hidden = true;
+		}, 2100);
+	}, 1050);
+}
+function begin(isSeason = false, index = -1) {
+	hub.close();
+	season = isSeason;
+	challenge = index;
+	rep = 0;
+	totals = { ...blankTotals };
 	driving = false;
+	final = "";
+	const team = isSeason
+		? career.week
+		: Math.floor(Math.random() * opponents.length);
+	opponentName = opponents[team];
+	get("rival").textContent = opponentName.split(" ").at(-1) ?? "Away";
+	match = index < 0 ? opening(career.level) : clutch(index, career.level);
 	phase = "menu";
 	enable(sound);
 	choosePlay();
-};
+	ticker(match);
+}
+full.onclick = () => begin();
+function saveFinish(m: Match) {
+	const win = m.us > m.them;
+	if (challenge >= 0) {
+		const stars = win
+			? 1 + Number(!totals.sacks) + Number(!totals.interceptions)
+			: 0;
+		career.stars[challenge] = Math.max(stars, career.stars[challenge]);
+		m.notes.push(`${challenges[challenge][0]} · ${stars} / 3 stars`);
+	} else {
+		career.games++;
+		career.wins += Number(win);
+		career.passes += totals.passes;
+		career.complete += totals.completions;
+		career.picks += totals.interceptions;
+		career.td += totals.td;
+		career.yards += totals.passYards;
+		career.longest = Math.max(career.longest, totals.longest);
+		if (season) m.notes.push(seasonResult(career, win));
+	}
+	storeCareer(career);
+	refresh();
+}
 function audioLabel() {
 	get("sound").setAttribute("aria-pressed", String(sound));
 	(get("sound").lastElementChild as HTMLElement).textContent = sound
@@ -323,6 +522,13 @@ function finish(end: Ending) {
 	const state = advance(play, end);
 	if (match) {
 		scorePlay(match, play, end);
+		if (challenge >= 0)
+			challengeEnd(
+				match,
+				challenge,
+				challenge === 6 && end.result !== "Completion",
+			);
+		ticker(match);
 		scoreBar();
 	}
 	if (driving) {
@@ -331,21 +537,37 @@ function finish(end: Ending) {
 	}
 	totals.yards += state.gain;
 	if (end.target) totals.passes++;
-	if (end.result === "Completion") totals.completions++;
+	if (end.result === "Completion") {
+		totals.completions++;
+		totals.passYards += state.gain;
+		totals.longest = Math.max(totals.longest, state.gain);
+		if (state.final === "Touchdown") totals.td++;
+	}
+
 	if (end.result === "Sack") totals.sacks++;
 	if (end.result === "Interception") totals.interceptions++;
 	if (state.first && state.final !== "Touchdown") totals.firsts++;
 
-	const run = end.result === "Handoff",
+	const run = end.result === "Handoff" || end.result === "Scramble",
 		sack = end.result === "Sack";
-	const action = run ? "Run" : sack ? "Sack" : `Receiver ${end.target}`;
-	const heading = run ? `Run · ${end.gain} yd` : end.result;
+	const action = run
+		? end.result
+		: sack
+			? "Sack"
+			: end.style === "Away"
+				? "Throwaway"
+				: `${end.style} · Receiver ${end.target}`;
+	const heading = run
+		? `Run · ${end.gain} yd`
+		: end.target && end.style === "Away"
+			? "Throwaway"
+			: end.result;
 	const pressure = play.blitz
 		? "Linebacker blitz"
 		: ["Left tackle", "Left guard", "Right guard", "Right tackle"][play.weak] +
 			" beaten";
 	const timing =
-		(run ? "Handoff" : sack ? "Time to sack" : "Time to throw") +
+		(run ? end.result : sack ? "Time to sack" : "Time to throw") +
 		" · " +
 		end.t.toFixed(2) +
 		" s";
@@ -366,8 +588,11 @@ ${summary(play, end)}`,
 			final ? "New Drive" : driving ? "Next Down" : "Next Rep",
 		);
 	if (match) {
+		if (match.over) saveFinish(match);
 		const next = match.over ? verdict() : situation(match.spot);
-		const last = state.final || heading;
+		const last =
+			state.final ||
+			(end.result === "Completion" ? `Complete · ${state.gain} yd` : heading);
 		const info = [
 			`${play.concept.name} / ${coverages[play.scheme]} / ${action}`,
 			timing + read,
@@ -378,11 +603,68 @@ ${summary(play, end)}`,
 			`Play ${rep}   /   ${match.over ? last : next}`,
 			match.over ? verdict() : last,
 			info.join("\n"),
-			match.over ? "Play again" : "Call play",
+			match.over ? (season ? "Season" : "Play again") : "Call play",
 		);
+		if (
+			!match.over &&
+			match.notes.some((note) => note.startsWith("Halftime"))
+		) {
+			title.textContent = "Halftime";
+			get("kicker").textContent = `${last} · You receive`;
+		} else if (!match.over) {
+			menu.classList.add("broadcast");
+			if (state.first && !state.final)
+				get("kicker").textContent = `First down  ·  ${next}`;
+			if (end.result === "Completion" && state.final !== "Touchdown")
+				get("kicker").textContent += `  /  ${state.gain - end.airYards} YAC`;
+			if (!state.final && !match.drives.length && !match.notes.length) {
+				autoNext = window.setTimeout(() => {
+					if (
+						phase === "review" &&
+						film.hidden &&
+						!settings.open &&
+						!calling &&
+						match
+					)
+						choosePlay();
+				}, 3100);
+			}
+		}
 	}
 	report();
 	document.exitPointerLock();
+	if (
+		match &&
+		!match.over &&
+		state.final === "Touchdown" &&
+		end.result === "Completion" &&
+		end.gain >= 30
+	) {
+		// Run a short sideline highlight behind the skip and replay controls.
+		const begin = performance.now();
+		const highlight = () => {
+			if (
+				!menu.classList.contains("broadcast") ||
+				menu.hidden ||
+				calling ||
+				!film.hidden
+			)
+				return;
+			const at =
+				liveSeconds(end) - 1.55 + (performance.now() - begin) * 0.00065;
+			drawFrame(
+				Math.min(at, liveSeconds(end) + 0.75),
+				yaw,
+				pitch,
+				end,
+				false,
+				true,
+			);
+			if (at < liveSeconds(end) + 0.75)
+				frame = requestAnimationFrame(highlight);
+		};
+		frame = requestAnimationFrame(highlight);
+	}
 }
 function render() {
 	const t = phase === "live" ? (performance.now() - snap) / 1000 : 0;
@@ -400,20 +682,26 @@ function render() {
 		yaw = preYaw * center;
 		pitch = prePitch * center;
 	}
+	if (phase === "live" && !ending) move(t);
 	if (!ending && t >= play.deadline) {
+		charge = undefined;
 		ending = resolve(play, t);
 		soundFX("hit");
 	}
 	get("give").classList.toggle(
 		"available",
-		phase === "live" && !ending && t >= secured && t <= runWindow,
+		phase === "live" &&
+			!ending &&
+			t >= secured &&
+			t <= runWindow &&
+			Math.hypot(...pocket(play, t)) < 1,
 	);
 	get("give").classList.toggle(
 		"expired",
 		phase === "live" && (!!ending || t > runWindow),
 	);
 	const state =
-		ending?.result === "Handoff"
+		ending?.result === "Handoff" || ending?.result === "Scramble"
 			? "Handoff"
 			: ending
 				? ending.target
@@ -428,9 +716,11 @@ function render() {
 					: t < secured
 						? "Snap"
 						: "Live";
-	const status = match
-		? `${situation(play)}  /  ${state}`
-		: `${driving ? "Down" : "Rep"} ${driving ? play.down : rep}  /  ${state}`;
+	const status = charge
+		? `Release ${charge.key} · ${throwType(t - charge.t, charge.high)}`
+		: match
+			? `${situation(play)}  /  ${state}`
+			: `${driving ? "Down" : "Rep"} ${driving ? play.down : rep}  /  ${state}`;
 	if (get("status").textContent !== status) get("status").textContent = status;
 	if (phase === "live") {
 		const prev = history.at(-1)?.[0] || 0;
@@ -445,12 +735,17 @@ function render() {
 					react(ending.airYards >= play.yards ? "first" : "catch");
 			}
 			if (crossed(liveSeconds(ending))) {
-				if (ending.result === "Handoff" || ending.result === "Completion") {
+				if (
+					ending.result === "Handoff" ||
+					ending.result === "Scramble" ||
+					ending.result === "Completion"
+				) {
 					if (play.yardLine + ending.gain >= 100) react("touchdown");
 					else {
 						soundFX("hit");
 						if (
 							ending.result === "Handoff" ||
+							ending.result === "Scramble" ||
 							(ending.airYards < play.yards && ending.gain >= play.yards)
 						)
 							react(ending.gain >= play.yards ? "first" : "stop");
@@ -467,9 +762,11 @@ function render() {
 start.onclick = () => {
 	if (match && phase === "review") {
 		if (match.over) {
-			rep = 0;
-			totals = { ...blankTotals };
-			match = newGame();
+			if (season) {
+				home.click();
+				get("season").click();
+			} else begin(false, challenge);
+			return;
 		}
 		choosePlay();
 	} else capture();
@@ -484,6 +781,10 @@ drive.onclick = () => {
 	start.click();
 };
 home.onclick = () => {
+	clearTimeout(autoNext);
+	get("ticker").hidden = true;
+	season = false;
+	challenge = -1;
 	cancelAnimationFrame(frame);
 	match = undefined;
 	calling = false;
@@ -499,9 +800,9 @@ home.onclick = () => {
 	menu.className = "";
 	home.hidden = watch.hidden = stats.hidden = true;
 	drive.hidden = false;
-	get("kicker").textContent = "Quarterback trainer";
-	title.innerHTML = "Pocket<br><span>Read</span>";
-	get("info").textContent = "Scan the field. Read the defense. Make the throw.";
+	get("kicker").textContent = "First-person football";
+	title.innerHTML = "QB <span>SIM</span>";
+	get("info").textContent = "Read the defense. Own the pocket.";
 	(start.firstChild as Text).textContent = "Training";
 	enable(false);
 };
@@ -543,7 +844,40 @@ document.addEventListener("pointerlockchange", () => {
 				match ? mirror : undefined,
 			);
 			if (driving) Object.assign(play, series);
-			if (match) Object.assign(play, match.spot);
+			play.kit = career.kit;
+			if (match) {
+				Object.assign(play, match.spot);
+				play.level = match.level;
+				play.venue = opponents.indexOf(opponentName) % 3;
+				play.score = `BOLTS   ${match.us}     /     ${get("rival").textContent?.toUpperCase()}   ${match.them}`;
+				const repeat =
+					match.repeats >= 2 && match.lastCall === play.concept.name;
+				if (match.level) {
+					play.disguise = Math.random() < 0.23 * match.level;
+					const profile = opponents.indexOf(opponentName) % 3;
+					if (profile === 1 && Math.random() < 0.35) {
+						play.scheme = 0;
+						play.blitz = false;
+					}
+					if (
+						repeat ||
+						((play.down >= 3 || profile === 0) &&
+							Math.random() < 0.18 * match.level)
+					) {
+						play.scheme = 3;
+						play.blitz = true;
+						play.deadline = 2.4 + Math.random() * 0.55;
+					} else if (profile === 2 && Math.random() < 0.28 && !play.blitz)
+						play.scheme = 2;
+					if (match.streak >= 2) {
+						if (match.favorite === 4) play.fill = true;
+						else play.bracket = match.favorite;
+					}
+				}
+				play.deadline += 0.22 * (1 - match.level);
+			}
+			held.clear();
+			charge = undefined;
 			history.length = 0;
 			ending = undefined;
 			huddle();
@@ -564,6 +898,8 @@ document.addEventListener("pointerlockchange", () => {
 			: "Space  /  Snap ball";
 		render();
 	} else if (phase === "ready" || phase === "live") {
+		held.clear();
+		charge = undefined;
 		if (match && phase === "ready") spent = waitSeconds();
 		elapsed = phase === "live" ? performance.now() - snap : 0;
 		overlay(
@@ -593,6 +929,44 @@ document.addEventListener("mousemove", (e) => {
 		),
 	);
 });
+const held = new Set<string>();
+let charge: { key: Target; t: number; high: boolean } | undefined;
+function move(t: number) {
+	const x = Number(held.has("KeyD")) - Number(held.has("KeyA"));
+	const z = Number(held.has("KeyW")) - Number(held.has("KeyS"));
+	let time = Math.max(secured, play.qb[play.qb.length - 1][0]);
+	while (time < Math.min(t, play.deadline)) {
+		time = Math.min(t, play.deadline, time + 1 / 60);
+		stepPocket(play, time, x, z, yaw);
+		if (pocket(play, time)[1] >= 5 && time < play.deadline) {
+			ending = scramble(play, time);
+			charge = undefined;
+			return;
+		}
+	}
+}
+function release(t: number, away = false) {
+	const button = charge;
+	charge = undefined;
+	if (ending || phase !== "live" || t < secured || (!button && !away)) return;
+	move(t);
+	if (ending) return;
+	const style = away
+		? "Away"
+		: passing.selectedIndex
+			? "Touch"
+			: throwType(t - (button?.t ?? t), !!button?.high);
+	const lead = Number(held.has("ArrowRight")) - Number(held.has("ArrowLeft"));
+	ending = resolve(play, t, button?.key ?? 2, style, lead);
+	soundFX("throw");
+	react("pass");
+}
+document.addEventListener("keyup", (e) => {
+	const t = (performance.now() - snap) / 1000;
+	if (phase === "live" && !ending && held.has(e.code)) move(t);
+	held.delete(e.code);
+	if (charge && e.code === `Digit${charge.key}`) release(t);
+});
 document.addEventListener("keydown", (e) => {
 	if (!film.hidden && e.code === "Escape") {
 		get("closeFilm").click();
@@ -605,6 +979,11 @@ document.addEventListener("keydown", (e) => {
 		return;
 	}
 	if (document.pointerLockElement !== canvas) return;
+	if (
+		phase === "ready" &&
+		["KeyW", "KeyA", "KeyS", "KeyD", "ArrowLeft", "ArrowRight"].includes(e.code)
+	)
+		held.add(e.code);
 	if (match && phase === "ready" && e.code === "KeyT") timeout();
 	if (e.code === "Escape") return document.exitPointerLock();
 	if (phase === "ready" && e.code === "Space") {
@@ -621,17 +1000,23 @@ document.addEventListener("keydown", (e) => {
 		prePitch = pitch;
 		board.hidden = true;
 		soundFX("snap");
-		react("snap");
+		react(play.down >= 3 || challenge === 3 ? "pass" : "snap");
 		prompt.hidden = true;
-	} else if (phase === "live" && !ending && e.code === "KeyH") {
-		ending = handoff(play, (performance.now() - snap) / 1000);
-		if (ending) soundFX("hit");
-	} else if (phase === "live" && ["1", "2", "3"].includes(e.key)) {
+	} else if (phase === "live" && !ending) {
 		const t = (performance.now() - snap) / 1000;
-		if (!ending && t >= secured) {
-			ending = resolve(play, t, Number(e.key) as Target);
-			soundFX("throw");
-			react("pass");
+		move(t);
+		if (ending) return;
+		held.add(e.code);
+		if (e.code === "KeyH" && Math.hypot(...pocket(play, t)) < 1) {
+			ending = handoff(play, t);
+			if (ending) {
+				charge = undefined;
+				soundFX("hit");
+			}
+		} else if (e.code === "KeyX") release(t, true);
+		else if (/^Digit[123]$/.test(e.code) && t >= secured && !charge) {
+			charge = { key: Number(e.code.slice(-1)) as Target, t, high: e.shiftKey };
+			if (passing.selectedIndex) release(t);
 		}
 	}
 });
@@ -668,7 +1053,10 @@ function tickFilm(now: number) {
 	frame = requestAnimationFrame(tickFilm);
 }
 watch.onclick = () => {
+	clearTimeout(autoNext);
+	get("ticker").hidden = true;
 	if (!ending) return;
+	cancelAnimationFrame(frame);
 	board.hidden = prompt.hidden = menu.hidden = true;
 	game.hidden = film.hidden = false;
 	get("filmTitle").textContent =

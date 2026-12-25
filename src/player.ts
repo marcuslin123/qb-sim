@@ -4,7 +4,7 @@ import { clamp, mix, type Point } from "./play";
 
 const navy = 0x091831,
 	ice = 0xe5eef7,
-	lime = 0xbdee22,
+	cyan = 0x4adfff,
 	red = 0xda1825;
 const V = T.Vector3;
 const suit = new T.MeshStandardMaterial({
@@ -94,9 +94,9 @@ export function player(defense: boolean, number: number) {
 		return { s, thigh, calf, foot, arm, elbow, wrist };
 	});
 	hips.updateMatrixWorld(true);
-	const jersey = defense ? red : ice,
-		helmet = defense ? ice : navy,
-		stripe = defense ? navy : lime;
+	const jersey = defense ? red : 0x1549d0,
+		helmet = defense ? ice : 0x123fb5,
+		stripe = defense ? navy : cyan;
 	const tone = number % 4,
 		skin = [0x8f4c32, 0x542c20, 0xb8724c, 0x703820][tone];
 	const key = [defense, big, tone].join("-");
@@ -208,7 +208,7 @@ export function player(defense: boolean, number: number) {
 				20,
 			),
 		);
-		oval(head, defense ? red : lime, 0, 0.19, -0.026, 0.077, 0.372, 0.466);
+		oval(head, defense ? red : cyan, 0, 0.19, -0.026, 0.077, 0.372, 0.466);
 		bar(head, ice, 0, 0.067, 0.148, 0.153, 0.035, 0.021);
 		oval(head, 0x071627, 0, 0.158, -0.18, 0.321, 0.137, 0.165);
 		oval(head, 0x275470, 0, 0.188, -0.204, 0.27, 0.023, 0.115);
@@ -303,7 +303,7 @@ export function player(defense: boolean, number: number) {
 			);
 			bar(
 				thigh,
-				defense ? red : lime,
+				defense ? red : cyan,
 				s * 0.123 * wide,
 				-0.219,
 				0,
@@ -359,6 +359,8 @@ export function player(defense: boolean, number: number) {
 		shapeCache.set(key, geo);
 	}
 	const mesh = new T.SkinnedMesh(geo, suit);
+	const base = geo,
+		kits = [base];
 	mesh.add(hips);
 	mesh.bind(new T.Skeleton(bones));
 	mesh.castShadow = true;
@@ -369,11 +371,11 @@ export function player(defense: boolean, number: number) {
 	canvas.height = 224;
 	const c = canvas.getContext("2d") as CanvasRenderingContext2D;
 	c.textAlign = "center";
-	c.fillStyle = defense ? "white" : "#07162c";
+	c.fillStyle = "white";
 	c.font = "900 27px Arial";
-	c.fillText(defense ? "GUARD" : "P O C K E T", 128, 32);
+	c.fillText(defense ? "GUARD" : "B O L T S", 128, 32);
 	c.font = "900 205px Arial";
-	c.strokeStyle = defense ? "#651927" : "#a6b2b9";
+	c.strokeStyle = defense ? "#651927" : "#04184e";
 	c.lineWidth = 7;
 	c.strokeText(String(number), 128, 203);
 	c.fillText(String(number), 128, 203);
@@ -420,6 +422,23 @@ export function player(defense: boolean, number: number) {
 		root,
 		shadow,
 		reachHands,
+		kit(index: number) {
+			if (!kits[index]) {
+				const variant = base.clone(),
+					attr = variant.getAttribute("color"),
+					color = new T.Color();
+				for (let i = 0; i < attr.count; i++) {
+					color.fromBufferAttribute(attr, i);
+					const hex = color.getHex();
+					if (hex === 0x1549d0 || hex === 0x123fb5) {
+						color.set(index === 1 ? 0x0c192f : 0x5821bf);
+						attr.setXYZ(i, color.r, color.g, color.b);
+					}
+				}
+				kits[index] = variant;
+			}
+			mesh.geometry = kits[index];
+		},
 		move(
 			point: Point,
 			yaw: number,

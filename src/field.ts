@@ -12,6 +12,7 @@ import {
 	targets,
 	secured,
 	rushIndex,
+	pocket,
 	type Point,
 	type Play,
 	type Ending,
@@ -67,8 +68,8 @@ function stadium(scene: T.Scene) {
 		}
 		c.font = "bold 6px Arial";
 		c.textAlign = "center";
-		c.fillStyle = "#cefd50";
-		c.fillText("P O C K E T   R E A D", 0, 7);
+		c.fillStyle = "#49dfff";
+		c.fillText("B O L T S", 0, 7);
 	});
 	const ground = new T.Mesh(
 		new T.PlaneGeometry(60, 120),
@@ -81,13 +82,13 @@ function stadium(scene: T.Scene) {
 	const wallMap = texture(2048, 128, (c) => {
 		c.fillStyle = "#0a1a2b";
 		c.fillRect(0, 0, 2048, 128);
-		c.fillStyle = "#b7f434";
+		c.fillStyle = "#48dfff";
 		c.fillRect(0, 1, 2048, 5);
 		c.font = "italic 900 64px Arial";
 		c.textAlign = "center";
 		for (let i = 0; i < 4; i++) {
-			c.fillStyle = i % 2 ? "#dce9fb" : "#b7f434";
-			c.fillText(i % 2 ? "///   QB SIM" : "POCKET READ", 256 + 512 * i, 90);
+			c.fillStyle = i % 2 ? "#dce9fb" : "#48dfff";
+			c.fillText(i % 2 ? "///   QB SIM" : "BOLTS", 256 + 512 * i, 90);
 		}
 	});
 	wallMap.wrapS = T.RepeatWrapping;
@@ -173,12 +174,12 @@ function stadium(scene: T.Scene) {
 	scene.add(fill, sun.target);
 	ground.receiveShadow = true;
 	scene.add(sun);
-	return ground;
+	return { ground, bowl, sun };
 }
 
 const navy = 0x0a1b32,
 	white = 0xf7fcff,
-	lime = 0xc4ff28;
+	cyan = 0x4adfff;
 function oval(color: number, w: number, h: number, d: number) {
 	const obj = new T.Mesh(
 		new T.SphereGeometry(1, 24, 16),
@@ -255,7 +256,7 @@ function glove(s: number) {
 		hand.add(finger);
 	}
 	for (const offset of [0, 0.023]) {
-		const band = oval(offset ? navy : lime, 0.064, 0.013, 0.017);
+		const band = oval(offset ? navy : cyan, 0.064, 0.013, 0.017);
 		band.position.set(s * 0.012, -0.02 + offset, 0.067);
 		band.rotation.z = s * 0.31;
 		hand.add(band);
@@ -266,6 +267,55 @@ function glove(s: number) {
 	hand.add(thumb);
 	return hand;
 }
+// Instanced substitutes and coaches share a single draw call.
+function bench(scene: T.Scene) {
+	const count = 38;
+	const mesh = new T.InstancedMesh(
+		new T.SphereGeometry(1, 8, 6),
+		new T.MeshLambertMaterial(),
+		count * 6,
+	);
+	const part = new T.Object3D();
+	let n = 0;
+	for (let i = 0; i < count; i++) {
+		const left = i < count / 2,
+			x = (left ? -1 : 1) * (29 + Math.sin(i * 4) * 0.54),
+			z = ((i % 19) - 9) * 2.5;
+		const coach = i % 5 === 0;
+		const shirt = coach ? 0x1b2840 : left ? 0x194cdd : 0xd53144;
+		function add(
+			dx: number,
+			y: number,
+			dz: number,
+			w: number,
+			h: number,
+			d: number,
+			color: number,
+		) {
+			part.position.set(x + dx, y, z + dz);
+			part.scale.set(w, h, d);
+			part.updateMatrix();
+			mesh.setMatrixAt(n, part.matrix);
+			mesh.setColorAt(n++, new T.Color(color));
+		}
+		add(0, 1.24, 0, 0.26, 0.48, 0.39, shirt);
+		add(
+			0,
+			1.81,
+			0,
+			0.205,
+			0.225,
+			0.2,
+			coach ? 0x945538 : left ? 0x123fa9 : 0xeeeeee,
+		);
+		for (const side of [-1, 1]) {
+			add(0, 0.49, side * 0.14, 0.13, 0.55, 0.12, coach ? 0x293348 : 0xcfd5db);
+			add(0, 1.19, side * 0.36, 0.1, 0.37, 0.103, shirt);
+		}
+	}
+	scene.add(mesh);
+	return mesh;
+}
 const ease = (x: number) => clamp(x) ** 2 * (3 - 2 * clamp(x));
 const world = ([x, z]: Point, h: number) => new T.Vector3(x, h, -z);
 export function createField(canvas: HTMLCanvasElement, labels: HTMLElement[]) {
@@ -274,7 +324,16 @@ export function createField(canvas: HTMLCanvasElement, labels: HTMLElement[]) {
 	renderer.shadowMap.type = T.PCFShadowMap;
 	const scene = new T.Scene(),
 		camera = new T.PerspectiveCamera(52, 1, 0.035, 180);
-	const ground = stadium(scene);
+	const { ground, bowl, sun } = stadium(scene);
+	const board = texture(1024, 128, () => {});
+	const boardMesh = new T.Mesh(
+		new T.PlaneGeometry(16, 2),
+		new T.MeshBasicMaterial({ map: board }),
+	);
+	scene.add(boardMesh);
+	let lastScore = "";
+	const sideline = bench(scene);
+
 	const apron = new T.Mesh(
 		new T.PlaneGeometry(235, 235),
 		new T.MeshBasicMaterial({ color: 0x173d3f }),
@@ -291,7 +350,7 @@ export function createField(canvas: HTMLCanvasElement, labels: HTMLElement[]) {
 		player(true, n),
 	);
 	for (const p of [...offense, ...defenders]) scene.add(p.root, p.shadow);
-	const qb = player(false, 12);
+	const qb = player(false, 8);
 	scene.add(qb.root, qb.shadow);
 	const ball = football(),
 		hands = [glove(-1), glove(1)];
@@ -322,14 +381,42 @@ export function createField(canvas: HTMLCanvasElement, labels: HTMLElement[]) {
 		end?: Ending,
 		film = false,
 		shadows = true,
+		highlight = false,
 	) => {
 		renderer.shadowMap.enabled = shadows;
 		ground.receiveShadow = shadows;
+		const scramble = end?.result === "Scramble" ? end : undefined;
+		const loc = scramble ? scramble.runner(t - scramble.t) : pocket(p, t);
+		const qbFall =
+			scramble && p.yardLine + scramble.gain < 100
+				? ease((t - scramble.t - scramble.contact) / 0.4)
+				: 0;
+		for (const man of offense) man.kit(p.kit);
+		qb.kit(p.kit);
 		qb.root.visible = qb.shadow.visible = film;
 		stripe.visible = p.yards + p.yardLine < 100;
 
 		ground.position.z = p.yardLine - 55;
 		boundary.position.z = ground.position.z;
+		boardMesh.position.set(13, 2.9, ground.position.z - 67.7);
+		if (lastScore !== p.score) {
+			const ctx = board.image.getContext("2d") as CanvasRenderingContext2D;
+			ctx.fillStyle = "#061839";
+			ctx.fillRect(0, 0, 1024, 128);
+			ctx.fillStyle = "#85edff";
+			ctx.font = "italic 900 72px Arial";
+			ctx.textAlign = "center";
+			ctx.fillText(p.score, 512, 90);
+			lastScore = p.score;
+			board.needsUpdate = true;
+		}
+		sun.color.set([0xfff1d5, 0xffd6af, 0xd8ebff][p.venue]);
+		bowl.material.color.set([0xffffff, 0xffc6ac, 0xbad9ff][p.venue]);
+		sideline.position.z = ground.position.z;
+		sideline.position.y =
+			end && end.result === "Completion" && t >= end.arrival
+				? 0.16 * Math.abs(Math.sin(t * 8))
+				: 0;
 		for (const pole of uprights) pole.position.z = ground.position.z - 59;
 		stripe.position.set(0, 0.008, -5 - p.yards);
 		const age = end ? t - end.t : 0;
@@ -337,7 +424,10 @@ export function createField(canvas: HTMLCanvasElement, labels: HTMLElement[]) {
 		const sack = end?.result === "Sack";
 		const run = end?.result === "Handoff" ? end : undefined;
 		const runner = run?.runner(age);
-		const wrap = run ? ease((age - run.contact + 0.06) / 0.51) : 0;
+		const wrap =
+			run && run.gain + p.yardLine < 100
+				? ease((age - run.contact + 0.06) / 0.51)
+				: 0;
 		const exchange = run ? ease((age - 0.115) / 0.265) : 0;
 		const chase = run ? ease((age - 0.38) / 1.05) : 0;
 		const impact = pass ? t - pass.arrival : -10;
@@ -353,21 +443,23 @@ export function createField(canvas: HTMLCanvasElement, labels: HTMLElement[]) {
 		const caught = pass?.result === "Interception";
 		const touch = ease((impact + 0.37) / 0.37);
 		const after = clamp(impact);
-		const mark = pass
-			? receiver(p, pass.target, pass.arrival)
-			: ([0, 0] as Point);
-		const catchPoint = world(mark, 1.55);
+		const mark = pass ? pass.point : ([0, 0] as Point);
+		const catchPoint = world(mark, pass?.style === "High" ? 2.06 : 1.55);
 		const pursuit = pass ? defense(p, pass.marker, pass.arrival) : mark;
 		const contest =
 			pass &&
 			pass.result !== "Completion" &&
 			Math.hypot(pursuit[0] - mark[0], pursuit[1] - mark[1]) < 2.3;
 		const dx = Math.sign(pursuit[0] - mark[0]) || 1;
-		const toward = new T.Vector3(-mark[0], 0, mark[1]).normalize();
+		const toward = new T.Vector3(
+			loc[0] - mark[0],
+			0,
+			mark[1] - loc[1],
+		).normalize();
 		const across = new T.Vector3(toward.z, 0, -toward.x).multiplyScalar(dx);
 		catchPoint.addScaledVector(toward, 0.48);
 		if (contest) catchPoint.addScaledVector(across, 0.33);
-		const facing = Math.atan2(-mark[0], mark[1]);
+		const facing = Math.atan2(loc[0] - mark[0], mark[1] - loc[1]);
 		// Separate the interceptor from the receiver and turn upfield with possession.
 		const returnStep = caught ? ease(after) : 0;
 		// Let the receiver absorb the pass with a short balance step.
@@ -426,6 +518,12 @@ export function createField(canvas: HTMLCanvasElement, labels: HTMLElement[]) {
 			wr.root.rotation.x = -1.24 * down;
 		} else if (pass && settle)
 			offense[pass.target - 1].root.position.add(gatherStep);
+		if (pass && pass.result === "Completion" && pass.gain + p.yardLine >= 100) {
+			const celebrate = ease((impact - (carry?.seconds ?? 0)) / 0.5);
+			const scorer = offense[pass.target - 1];
+			scorer.root.position.y += 0.22 * Math.sin(celebrate * Math.PI);
+			scorer.root.rotation.y += celebrate * 1.3;
+		}
 		const rush = rushIndex(p);
 		for (const [i, d] of defenders.entries()) {
 			let at = defense(p, i, run ? Math.min(clock, p.deadline) : clock);
@@ -434,6 +532,12 @@ export function createField(canvas: HTMLCanvasElement, labels: HTMLElement[]) {
 				const join = clamp((age - 0.32) / (run.contact - 0.32));
 				at = blend(defense(p, i, run.t + 0.32), [x, z + 0.67], join);
 			}
+			if (scramble && i === scramble.tackler)
+				at = blend(
+					defense(p, i, scramble.t),
+					[loc[0], loc[1] + 0.7],
+					age / scramble.contact,
+				);
 			const tackle = sack && i === rush;
 			const closing = i === rush && clock > p.deadline - 1;
 			const challenge = contest && pass.marker === i ? touch : 0;
@@ -605,13 +709,20 @@ export function createField(canvas: HTMLCanvasElement, labels: HTMLElement[]) {
 		const aim = pass ? ease(age / 0.24) : 0;
 		const side = p.weak < 2 ? -1 : 1;
 		const pitchBase = pitch - 0.14 * (1 - ease((t - 0.39) / 0.43));
-		camera.position.set(-side * 0.45 * fall, 1.94 - 1.67 * fall, 1.3 * fall);
+		camera.position.set(
+			loc[0] - side * 0.45 * fall,
+			1.94 -
+				1.67 * fall -
+				1.22 * qbFall +
+				(scramble ? 0.05 * Math.sin(age * 17) : 0),
+			1.3 * fall - loc[1] + 1.35 * qbFall,
+		);
 		const hit = sack ? ease(age / 0.23) : 0;
 		camera.rotation.set(
 			mix(mix(pitchBase, 0.06, aim), 0.22, hit) -
 				0.47 * Math.sin(fall * Math.PI),
 			mix(mix(yaw, facing, aim), -side * 0.4, hit),
-			side * 1.18 * fall,
+			side * 1.18 * fall + qbFall,
 			"YXZ",
 		);
 		if (run && runner) {
@@ -674,6 +785,7 @@ export function createField(canvas: HTMLCanvasElement, labels: HTMLElement[]) {
 				new T.Vector3(0, 1, 0),
 				facing,
 			);
+			origin.add(world(loc, 0));
 			const air = origin.clone().lerp(catchPoint, f);
 			air.y += lift;
 			ball.position.lerp(air, ease(age / 0.14));
@@ -720,7 +832,7 @@ export function createField(canvas: HTMLCanvasElement, labels: HTMLElement[]) {
 				(f - 0.115 * Math.sin(Math.PI * f)) * ease(f / 0.5),
 				deep,
 			);
-			const view = catchPoint.clone().normalize();
+			const view = catchPoint.clone().sub(world(loc, 0)).normalize();
 			view.y = 0;
 			view.normalize();
 			const behind = catchPoint.clone().addScaledVector(view, -4.35);
@@ -752,7 +864,7 @@ export function createField(canvas: HTMLCanvasElement, labels: HTMLElement[]) {
 		if (t < 0.32)
 			offense[5].reachHands(ball.position, 1 - ease((t - 0.11) / 0.21), true);
 		if (run) offense[9].reachHands(ball.position, exchange);
-		if (pass && touch > 0) {
+		if (pass && pass.style !== "Away" && touch > 0) {
 			const secure = pass.result === "Completion" || caught;
 			const gather = touch * (secure ? 1 : 1 - ease(impact / 0.33));
 			offense[pass.target - 1].reachHands(
@@ -765,13 +877,22 @@ export function createField(canvas: HTMLCanvasElement, labels: HTMLElement[]) {
 					gather * (caught ? 1 : 1 - ease(impact / 0.21)),
 				);
 		}
+		if (highlight) {
+			for (const h of hands) h.visible = false;
+			camera.position
+				.copy(ball.position)
+				.add(new T.Vector3(ball.position.x > 0 ? -6 : 6, 1.4, -3.7));
+			camera.lookAt(ball.position);
+		}
 		if (film) {
 			for (const h of hands) h.visible = false;
-			qb.move([0, 0], yaw, t, 0.1, 0.62, 0);
-			if (!end || age < 0.14 || sack) qb.reachHands(ball.position, 1);
+			qb.move(loc, yaw, t, 0.1, 0.62, scramble ? 1 : 0);
+			if (!end || age < 0.14 || sack || scramble)
+				qb.reachHands(ball.position, 1);
+			if (scramble) qb.root.rotation.x = qbFall * 1.32;
 			if (sack) {
 				qb.root.rotation.x = fall * 1.34;
-				qb.root.position.z = fall * 0.24;
+				qb.root.position.z += fall * 0.24;
 			}
 			const focusZ = Math.max(9, -ball.position.z * 0.77);
 			camera.position.set(0, 32, 21 - Math.max(0, focusZ - 20));

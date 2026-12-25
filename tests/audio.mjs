@@ -15,6 +15,8 @@ try {
 			return connect.call(this, to, ...args);
 		};
 	});
+	// Keep the original release timings for these deterministic classic-touch fixtures.
+	await page.addInitScript(() => localStorage.setItem("qb-classic", "1"));
 	await page.goto(process.argv[2] ?? "http://127.0.0.1:4173/qb-sim/", {
 		waitUntil: "networkidle",
 	});
@@ -46,7 +48,7 @@ try {
 	});
 	for (const pick of [true, false]) {
 		await page.click("#full");
-		await page.waitForTimeout(1200);
+		await page.waitForTimeout(4900);
 		const bed = await measure();
 		assert.ok(bed > -60, "Missing stadium ambience");
 		await key("8");

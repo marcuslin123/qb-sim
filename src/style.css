@@ -4,7 +4,7 @@
 	box-sizing: border-box;
 }
 :root {
-	--green: #c2fa39;
+	--blue: #50dcff;
 	--edge: 6vw;
 	color: #fff;
 	background: #061017;
@@ -32,8 +32,8 @@ canvas,
 main {
 	background:
 		linear-gradient(0deg, #030b11f5, transparent 26%),
-		linear-gradient(90deg, #020911b8, transparent 68%),
-		url("/cover.jpg") center 22% / cover;
+		linear-gradient(90deg, #01102a90, transparent 68%),
+		url("/cover.jpg") center center / cover;
 }
 header,
 footer,
@@ -55,11 +55,11 @@ header {
 	letter-spacing: 0.015em;
 }
 .logo svg {
-	color: var(--green);
+	color: var(--blue);
 	margin-right: 10px;
 }
 span {
-	color: var(--green);
+	color: var(--blue);
 }
 button {
 	color: inherit;
@@ -89,7 +89,7 @@ article {
 	transform: translateY(-50%);
 }
 #kicker {
-	color: var(--green);
+	color: var(--blue);
 	letter-spacing: 0.19em;
 	font-size: clamp(15px, 2.2vh, 23px);
 	gap: 14px;
@@ -124,7 +124,7 @@ p {
 	margin: 0 0 4vh;
 }
 #start {
-	background: var(--green);
+	background: var(--blue);
 	color: #091113;
 	border: none;
 	border-radius: 5px;
@@ -135,10 +135,10 @@ p {
 		400 clamp(18px, 2.45vh, 28px) Anton,
 		sans-serif;
 	letter-spacing: 0.045em;
-	box-shadow: 0 5px 32px #bcff2020;
+	box-shadow: 0 5px 32px #32d3ff20;
 }
 #start:hover {
-	background: #dcff78;
+	background: #b6f5ff;
 	transform: translateY(-2px);
 }
 #error {
@@ -197,13 +197,13 @@ b {
 	top: 8%;
 	left: 50%;
 	transform: translateX(-50%);
-	color: var(--green);
+	color: var(--blue);
 	font-size: 23px;
 }
 b {
 	transform: translate(-50%, -50%);
 	padding: 3px 9px;
-	background: var(--green);
+	background: var(--blue);
 	color: #071522;
 	border: 2px solid #091322;
 	font:
@@ -254,12 +254,12 @@ body:has(main[hidden]) footer {
 	border-top: 1px solid #ffffff38;
 	margin-top: 9px;
 	font-size: 0.94em;
-	color: var(--green);
+	color: var(--blue);
 }
 #give.available,
 #give.available kbd {
-	color: var(--green);
-	border-color: var(--green);
+	color: var(--blue);
+	border-color: var(--blue);
 }
 body:has(main[hidden]) #give.expired {
 	opacity: 0.42;
@@ -295,8 +295,8 @@ nav,
 	padding: 0 16px;
 }
 button:hover {
-	border-color: var(--green);
-	color: var(--green);
+	border-color: var(--blue);
+	color: var(--blue);
 }
 #stats[hidden] {
 	display: none;
@@ -335,7 +335,7 @@ button:hover {
 	font-size: 16px;
 }
 input {
-	accent-color: var(--green);
+	accent-color: var(--blue);
 }
 input[type="checkbox"] {
 	width: 21px;
@@ -357,12 +357,12 @@ select {
 .apply {
 	width: 100%;
 	height: 45px;
-	background: var(--green);
+	background: var(--blue);
 	color: #021320;
 }
 .apply:hover {
 	color: #021320;
-	background: #dcff78;
+	background: #b6f5ff;
 }
 .review #info {
 	font-size: clamp(14px, 1.2vw, 19px);
@@ -400,7 +400,7 @@ select {
 }
 #filmTitle {
 	top: 3.5vh;
-	color: var(--green);
+	color: var(--blue);
 }
 .strip {
 	bottom: 4vh;
@@ -417,7 +417,7 @@ select {
 	min-width: 60px;
 }
 #closeFilm {
-	color: var(--green);
+	color: var(--blue);
 }
 body:has(#film:not([hidden])) footer,
 body:has(#film:not([hidden])) #status {
@@ -469,7 +469,7 @@ body:has(#film:not([hidden])) #status {
 button:focus-visible,
 input:focus-visible,
 select:focus-visible {
-	outline: 3px solid var(--green);
+	outline: 3px solid var(--blue);
 	outline-offset: 3px;
 }
 main:not(.review) #start,
@@ -487,7 +487,7 @@ main:not(.review) #start svg {
 	display: none;
 }
 #full {
-	background: var(--green);
+	background: var(--blue);
 	color: #07151e;
 	border: none;
 	font:
@@ -503,11 +503,11 @@ main:not(.review) #start svg {
 		sans-serif;
 }
 #full:hover {
-	background: #e1ff96;
+	background: #b6f5ff;
 }
 main:not(.review) #start:hover,
 main:not(.review) #drive:hover {
-	border-color: var(--green);
+	border-color: var(--blue);
 }
 #scores:not([hidden]) {
 	position: absolute;
@@ -539,7 +539,7 @@ main:not(.review) #drive:hover {
 		sans-serif;
 }
 .us {
-	background: var(--green);
+	background: var(--blue);
 	color: #071522;
 }
 .them {
@@ -554,7 +554,7 @@ main:not(.review) #drive:hover {
 }
 #count {
 	background: #ffffff16;
-	color: var(--green);
+	color: var(--blue);
 }
 #time.urgent,
 #count.urgent {
@@ -587,7 +587,7 @@ body:has(#scores:not([hidden])) #prompt {
 }
 .eyebrow,
 #news {
-	color: var(--green);
+	color: var(--blue);
 	letter-spacing: 0.14em;
 }
 h2 {
@@ -640,7 +640,7 @@ h2 {
 }
 .choice:hover,
 .choice:focus-visible {
-	border-color: var(--green);
+	border-color: var(--blue);
 	background: #193b41;
 }
 #cards .choice kbd:last-of-type {

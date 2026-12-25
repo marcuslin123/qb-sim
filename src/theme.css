@@ -1,0 +1,286 @@
+main:not(.review) {
+	background-color: #03112e;
+}
+main:not(.review) article {
+	width: min(37vw, 510px);
+	top: 51%;
+}
+main:not(.review) h1 {
+	white-space: nowrap;
+	font-size: min(12.7vw, 18vh);
+	margin: 2vh 0 2vh 0.08em;
+	letter-spacing: -0.045em;
+}
+main:not(.review) #info {
+	margin-bottom: 3vh;
+}
+main:not(.review) .actions {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 1vh 0.6vw;
+}
+main:not(.review) .actions button {
+	justify-content: flex-start;
+	text-align: left;
+	height: clamp(35px, 5.6vh, 62px);
+	border-radius: 4px;
+	background: #051a40db;
+	border: 1px solid #91caff63;
+	font:
+		600 clamp(15px, 1.3vw, 21px) "Barlow Condensed",
+		sans-serif;
+	padding: 0 1em;
+	color: white;
+	transition:
+		background 0.2s,
+		transform 0.2s;
+}
+main:not(.review) .actions #full {
+	grid-column: span 2;
+	justify-content: space-between;
+	height: clamp(46px, 7vh, 76px);
+	font:
+		400 clamp(20px, 2vw, 31px) Anton,
+		sans-serif;
+	background: linear-gradient(110deg, #4fe4ff, #259bff);
+	color: #03142c;
+	border: 0;
+	box-shadow: 0 7px 32px #007dff38;
+}
+main:not(.review) .actions button:hover {
+	background: #0e51bf;
+	transform: translateX(5px);
+}
+.review #season,
+.review #clutch,
+.review #record,
+.review #career,
+body:has(main:not([hidden])) footer {
+	display: none;
+}
+main:not(.review) #career {
+	font-size: clamp(13px, 1.16vw, 20px);
+	margin-top: 3vh;
+	color: #b4cff0;
+	word-spacing: 0.22em;
+}
+#hub {
+	width: min(590px, 88vw);
+	padding: 30px;
+	background: #061735;
+	color: #fff;
+	border: 1px solid #6298d8;
+	border-radius: 10px;
+}
+#hub::backdrop {
+	background: #000c20bf;
+	backdrop-filter: blur(8px);
+}
+#options button,
+#options .metric {
+	display: flex;
+	width: 100%;
+	background: #102b53;
+	color: white;
+	justify-content: space-between;
+	align-items: center;
+	border: 1px solid #638cca52;
+	padding: 14px;
+	margin: 6px 0;
+	gap: 15px;
+	text-align: left;
+}
+#options button:hover {
+	background: #1845ad;
+}
+#options small {
+	display: block;
+	color: #bbcdea;
+	margin-top: 4px;
+}
+#options p {
+	font-size: 16px;
+	margin: 14px 0;
+}
+#ticker {
+	position: absolute;
+	z-index: 3;
+	top: 13vh;
+	left: 50%;
+	transform: translateX(-50%);
+	background: linear-gradient(125deg, #380f20, #08132a 65%);
+	border-left: 5px solid #ff5566;
+	width: min(440px, 42vw);
+	padding: 15px 22px;
+	border-radius: 5px;
+	pointer-events: none;
+	box-shadow: 0 10px 40px #0007;
+}
+#ticker strong {
+	display: block;
+	font:
+		26px Anton,
+		sans-serif;
+	margin-top: 5px;
+}
+#ticker small {
+	color: #ffb9bb;
+}
+.progress {
+	height: 9px;
+	margin: 12px 0;
+	background: repeating-linear-gradient(
+		90deg,
+		#ffffff50 0 2px,
+		#ffffff24 2px 10%
+	);
+}
+#advance {
+	height: 100%;
+	background: #ff5864;
+	transform-origin: left;
+	animation: advance 1.05s ease-out;
+}
+@keyframes advance {
+	from {
+		transform: scaleX(0);
+	}
+}
+#driveInfo {
+	font-size: 15px;
+}
+main.broadcast {
+	background: linear-gradient(0deg, #010d24eb, transparent 54%);
+}
+main.broadcast article {
+	top: auto;
+	bottom: 5vh;
+	transform: none;
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: 10px 35px;
+	align-items: center;
+	background: #04132eef;
+	border-left: 5px solid var(--blue);
+	padding: 2vh 2vw;
+}
+main.broadcast h1 {
+	font-size: clamp(25px, 3.2vw, 55px);
+	margin: 0;
+}
+.broadcast #kicker {
+	grid-column: span 2;
+	font-size: 16px;
+}
+main.broadcast #info {
+	display: none;
+}
+.broadcast #stats {
+	display: none;
+}
+.broadcast #start,
+.broadcast #watch {
+	height: 48px;
+	font-size: 17px;
+}
+.broadcast #start svg {
+	display: none;
+}
+body:has(.broadcast:not([hidden])) #ticker {
+	top: 16vh;
+}
+#settings {
+	max-height: 88vh;
+	overflow: auto;
+}
+body:has(main[hidden]) footer {
+	gap: 1.4vw;
+	font-size: clamp(12px, 1.1vw, 17px);
+}
+@media (prefers-reduced-motion: no-preference) {
+	main:not(.review)::before {
+		content: "";
+		position: absolute;
+		inset: 0;
+		background: radial-gradient(ellipse at 80% 35%, #009fff26, transparent 53%);
+		animation: shine 4s ease-in-out infinite alternate;
+		pointer-events: none;
+	}
+	@keyframes shine {
+		from {
+			opacity: 0;
+		}
+		to {
+			opacity: 1;
+		}
+	}
+}
+
+main:not(.review) #record {
+	grid-column: span 2;
+}
+body:has(#playbook:not([hidden])) #ticker {
+	top: 11vh;
+	padding: 1vh 1vw;
+	width: 31vw;
+}
+body:has(#playbook:not([hidden])) #driveResult {
+	font-size: 2.5vh;
+	margin: 0;
+}
+body:has(#playbook:not([hidden])) #driveTeam,
+body:has(#playbook:not([hidden])) #driveInfo {
+	font-size: 1.6vh;
+}
+body:has(#playbook:not([hidden])) .progress {
+	margin: 0.4vh 0;
+	height: 0.7vh;
+}
+body:has(#ticker:not([hidden])) #them {
+	position: relative;
+}
+body:has(#ticker:not([hidden])) #them::before {
+	content: attr(data-before);
+	position: absolute;
+	inset: 0;
+	background: #c93536;
+	text-align: right;
+	animation: reveal 1.05s step-end forwards;
+}
+@keyframes reveal {
+	from {
+		opacity: 1;
+	}
+	to {
+		opacity: 0;
+	}
+}
+body:has(#ticker:not([hidden])) main.review:not(.broadcast) ~ #ticker {
+	left: auto;
+	right: 4vw;
+	transform: none;
+	top: 20vh;
+	width: 30vw;
+}
+
+main:not(.broadcast) #details {
+	display: none;
+}
+main.broadcast #details {
+	height: 48px;
+	font-size: 17px;
+}
+@media (max-height: 800px) {
+	#hub {
+		padding: 18px 24px;
+	}
+	#options button,
+	#options .metric {
+		padding: 9px 12px;
+		font-size: 16px;
+	}
+	#options p {
+		margin: 8px 0;
+		font-size: 14px;
+	}
+}

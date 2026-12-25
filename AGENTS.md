@@ -32,3 +32,5 @@ Run `node tests/motion.mjs` for four full plays with camera movement. Add `--vid
 Run `node tests/game.mjs` with preview running to verify the title, playbook, timeout, delay penalty, yards after catch, replay, four quarters and restart. Pass a deployed URL as the first argument to check a release. Keep possession and clock rules in src/match.ts and cover them in tests/match.test.ts.
 
 Run `node tests/audio.mjs` against preview to compare the crowd mix during pre-snap, interceptions and touchdowns, then check mute. Pass a URL as the first argument for a deployed build.
+
+Run `node tests/pressure.mjs` for timed-release controls, the clutch result, season opener, visiting touchdown and rollout into a scramble. Pass a deployed URL as the first argument to check the public game. The other deterministic Chrome fixtures select Classic Touch so their original release times stay fixed. The full-game fixture switches to Rookie for the repeated scoring drive. Test difficulty, opposition, season and challenge progression in tests/pressure.test.ts.

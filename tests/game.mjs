@@ -11,6 +11,8 @@ try {
 		errors.push(e);
 	});
 	page.setDefaultTimeout(5000);
+	// Keep the original release timings for these deterministic classic-touch fixtures.
+	await page.addInitScript(() => localStorage.setItem("qb-classic", "1"));
 	await page.goto(process.argv[2] ?? "http://127.0.0.1:4173/qb-sim/", {
 		waitUntil: "networkidle",
 	});
@@ -38,7 +40,10 @@ try {
 	await shot("start");
 	await seed(0.34);
 	await click("full");
+	await page.waitForTimeout(1150);
 	await shot("playbook");
+	assert.equal(await text("them"), "7");
+	assert.match(await text("driveResult"), /Touchdown/);
 	await step(16500);
 	assert.match(await text("count"), /4/);
 	await key("t");
@@ -63,6 +68,10 @@ try {
 	await click("release");
 	await click("closeFilm");
 	await click("home");
+	// Disable adaptive coverage for the repeatable four-quarter scoring fixture.
+	await click("setup");
+	await page.selectOption("#level", { index: 0 });
+	await page.click(".apply");
 	await click("full");
 	for (let i = 0; i < 10; i++) {
 		await page.waitForTimeout(1100);
@@ -88,6 +97,11 @@ try {
 	await click("start");
 	assert.equal(await text("period"), "Q1");
 	assert.equal(await text("us"), "0");
+	assert.equal(
+		JSON.parse(await page.evaluate(() => localStorage.getItem("qb-career")))
+			.wins,
+		1,
+	);
 	assert.deepEqual(errors, []);
 } finally {
 	await browser.close();

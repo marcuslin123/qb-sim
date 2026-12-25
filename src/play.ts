@@ -6,6 +6,8 @@ type Path = [number, number, number][];
 function follow(path: Path, time: number): Point {
 	const [start, x, z] = path[0];
 	if (time <= start) return [x, z];
+	const tail = path[path.length - 1];
+	if (time >= tail[0]) return [tail[1], tail[2]];
 	for (let i = 1; i < path.length; i++) {
 		const [end, b, d] = path[i];
 		if (time <= end) {
@@ -267,6 +269,15 @@ export function callPlay(
 		: concept.formation;
 	return {
 		concept,
+		qb: [[0, 0, 0]] as Path,
+		eyes: [[0, 0, 0]] as Path,
+		escape: 0,
+		bracket: 0,
+		disguise: false,
+		level: 0,
+		kit: 0,
+		venue: 0,
+		score: "QB   SIM",
 		fill,
 		runSide,
 		runLB,
@@ -360,7 +371,73 @@ function zone(p: Play, i: number, t: number, start: Point) {
 	}
 	return follow(path, t);
 }
+export function pocket(p: Play, t: number) {
+	return follow(p.qb, t);
+}
+export function stepPocket(
+	p: Play,
+	t: number,
+	x: number,
+	z: number,
+	yaw: number,
+) {
+	const last = p.qb[p.qb.length - 1];
+	const dt = t - Math.max(last[0], secured);
+	if (dt <= 0) return;
+	const norm = Math.max(1, Math.hypot(x, z));
+	const px = Math.max(-24, Math.min(24, last[1] + (4.7 * dt * x) / norm));
+	let depth = Math.max(
+		-5,
+		Math.min(5, last[2] + (dt * z * (z < 0 ? 3 : 4.6)) / norm),
+	);
+	// The interior closes unless the QB finds a gap between pads.
+	if (z > 0 && depth > 1 && Math.abs(px) < 5) {
+		for (let i = 0; i < 6; i++) {
+			const [bx, bz] = blockers(p, i, t);
+			if (Math.abs(px - bx) < 0.56 && last[2] < bz && depth > bz - 0.66)
+				depth = Math.max(last[2], bz - 0.66);
+		}
+	}
+	p.qb.push([t, px, depth]);
+	const old = p.eyes[p.eyes.length - 1][1];
+	p.eyes.push([t, mix(old, -Math.sin(yaw), 1 - Math.exp(-dt * 2)), 0]);
+	if (
+		!p.escape &&
+		t < p.deadline - 0.24 &&
+		Math.abs(px) > 2.4 &&
+		Math.sign(px) !== (p.weak < 2 ? -1 : 1)
+	) {
+		p.escape = 0.73;
+		p.deadline += p.escape;
+	}
+}
 export function defense(p: Play, i: number, t: number): Point {
+	const at = alignment(p, i, t);
+	if (i === rushIndex(p)) {
+		const qb = pocket(p, t);
+		const f = clamp((t - p.deadline + 1.1) / 1.1);
+		return [at[0] + qb[0] * f, at[1] + qb[1] * f];
+	}
+	if (i < 6) return at;
+	let pos = at;
+	if (p.disguise) {
+		const shell: Point =
+			i >= 9
+				? [i === 9 ? 0 : 6, i === 9 ? 21 : 11]
+				: [receiver(p, (i - 5) as Target, 0)[0], 8];
+		pos = blend(shell, at, t / 1.45);
+	}
+	if (i >= 9 && p.level) {
+		const look = follow(p.eyes, t - 0.18)[0];
+		pos = [pos[0] + look * 3.3, pos[1]];
+		if (p.bracket && i === (p.bracket === 1 ? 9 : 10)) {
+			const [x, z] = receiver(p, p.bracket as Target, t - 0.1);
+			pos = blend(pos, [x, z + 1.1], t / 3);
+		}
+	}
+	return pos;
+}
+function alignment(p: Play, i: number, t: number): Point {
 	const side = i === 4 || i === 9 ? -1 : 1;
 	const zoneLook = p.scheme === 1 || p.scheme === 2;
 	if (i >= 6 && zoneLook) {
@@ -457,8 +534,8 @@ export function blockers(p: Play, i: number, t: number): Point {
 		(pushed ? 0.85 * clamp(t / (p.deadline - 1)) : 0);
 	return blend([x, i === 2 ? 4.72 : 4.5], [x * 1.34, depth], t / 0.68);
 }
-function nearest(p: Play, id: Target, t: number) {
-	const [x, z] = receiver(p, id, t);
+function nearest(p: Play, id: Target, t: number, point = receiver(p, id, t)) {
+	const [x, z] = point;
 	let gap = Infinity,
 		marker = 0;
 	for (let i = 4; i < 11; i++) {
@@ -482,7 +559,21 @@ export function arc(airborne: number, f: number) {
 	const k = 0.5 * gravity * airborne * airborne;
 	return { lift: k * f * (1 - f), slope: k * (1 - 2 * f) };
 }
-function leadTime(p: Play, id: Target, release: number) {
+export type Throw = "Touch" | "Bullet" | "Lob" | "High" | "Away";
+export function throwType(seconds: number, high: boolean): Throw {
+	return high
+		? "High"
+		: seconds < 0.12
+			? "Lob"
+			: seconds < 0.32
+				? "Touch"
+				: "Bullet";
+}
+function leadTime(p: Play, id: Target, release: number, style: Throw) {
+	const [ox, oz] = pocket(p, release);
+	const factor = { Touch: 1, Bullet: 0.8, Lob: 1.16, High: 1.08, Away: 1 }[
+		style
+	];
 	// Find the time when the ball and moving target reach the same point.
 	// The QB releases .78 yd forward and the receiver reaches back .48 yd.
 	let lo = 0,
@@ -490,16 +581,18 @@ function leadTime(p: Play, id: Target, release: number) {
 	for (let i = 0; i < 16; i++) {
 		const mid = (lo + hi) / 2;
 		const position = receiver(p, id, release + windup + mid);
-		const distance = Math.hypot(Math.hypot(...position) - 1.26, 0.24);
-		if (airTime(distance) > mid) lo = mid;
+		const distance = Math.hypot(
+			Math.hypot(position[0] - ox, position[1] - oz) - 1.26,
+			0.24,
+		);
+		if (airTime(distance) * factor > mid) lo = mid;
 		else hi = mid;
 	}
 	return (lo + hi) / 2;
 }
 // Simulate pursuit once at catch time. Replay, clock and ball spot all use
 // the same samples, even if the renderer misses the frame of contact.
-function runAfterCatch(p: Play, id: Target, arrival: number, gap: number) {
-	const [x, z] = receiver(p, id, arrival);
+function runAfterCatch(p: Play, arrival: number, gap: number, [x, z]: Point) {
 	const goal = 105 - p.yardLine;
 	if (z >= goal) return;
 	const dt = 1 / 30;
@@ -547,33 +640,55 @@ function runAfterCatch(p: Play, id: Target, arrival: number, gap: number) {
 		pursuer: (i: number, t: number) => follow(chase[i - 4], t),
 	};
 }
-export function resolve(p: Play, time: number, key?: Target) {
+export function resolve(
+	p: Play,
+	time: number,
+	key?: Target,
+	style: Throw = "Touch",
+	lead = 0,
+) {
 	const t = Math.min(time, p.deadline);
 	const open = targets.filter((id) => nearest(p, id, t).gap > 2.2);
 	if (!key || time >= p.deadline)
 		return {
 			result: "Sack" as const,
+			gain: Math.round(pocket(p, t)[1]) - 5,
 			t: p.deadline,
 			open,
 			target: null,
 			duration: 1.65,
 		};
-	const flight = windup + leadTime(p, key, t);
+	const flight = windup + leadTime(p, key, t, style);
 	const arrival = t + flight;
-	const { marker, gap } = nearest(p, key, arrival);
-	const [x, z] = receiver(p, key, arrival);
+	const [ox, oz] = pocket(p, t),
+		prev = pocket(p, t - 0.2);
+	const moving = Math.hypot(ox - prev[0], oz - prev[1]) > 0.35;
+	const [rx, rz] = receiver(p, key, arrival);
+	const point: Point =
+		style === "Away" ? [ox < 0 ? -29 : 29, 12] : [rx + lead * 0.87, rz];
+	const [x, z] = point;
+	const { marker, gap: space } = nearest(p, key, arrival, point);
+	const gap =
+		space +
+		(style === "High" ? 0.31 : 0) -
+		(moving ? 0.45 : 0) -
+		Math.max(0, -oz - 1) * 0.18 -
+		(p.level === 2 ? 0.23 : 0);
 	const [a, b] = defense(p, marker, arrival);
-	const undercut = a * x + b * z < x * x + z * z;
+	const undercut = (a - x) * (x - ox) + (b - z) * (z - oz) < 0;
 	const result: "Interception" | "Completion" | "Deflection" | "Drop" =
-		gap < 1.28 && undercut
-			? "Interception"
-			: gap < 1.62
-				? "Deflection"
-				: gap < 2.2 || p.hands < 0.06
-					? "Drop"
-					: "Completion";
+		style === "Away" || Math.abs(x) > 26.6
+			? "Deflection"
+			: gap < 1.28 && undercut
+				? "Interception"
+				: gap < 1.62
+					? "Deflection"
+					: gap < 2.2 ||
+							p.hands < (style === "High" ? 0.16 : moving ? 0.14 : 0.06)
+						? "Drop"
+						: "Completion";
 	const runout =
-		result === "Completion" ? runAfterCatch(p, key, arrival, gap) : undefined;
+		result === "Completion" ? runAfterCatch(p, arrival, gap, point) : undefined;
 	const airYards = Math.min(
 		Math.round(z - 5),
 		runout?.gain ?? 100 - p.yardLine,
@@ -585,6 +700,8 @@ export function resolve(p: Play, time: number, key?: Target) {
 		open,
 		target: key,
 		marker,
+		style,
+		point,
 		flight,
 		arrival,
 		gain,
@@ -634,5 +751,28 @@ export function handoff(p: Play, t: number) {
 		runner: (age: number) => follow(path, age),
 	};
 }
+export function scramble(p: Play, t: number) {
+	const [x, z] = pocket(p, t);
+	const help = Array.from({ length: 11 }, (_, i) => {
+		const [a, b] = defense(p, i, t);
+		return { i, d: Math.hypot(a - x, b - z - 2) };
+	}).sort((a, b) => a.d - b.d)[0];
+	const gain = Math.min(
+		100 - p.yardLine,
+		Math.max(1, Math.round(help.d * 1.6)),
+	);
+	const contact = gain / 6 + 0.23;
+	return {
+		result: "Scramble" as const,
+		t,
+		target: null,
+		gain,
+		contact,
+		tackler: help.i,
+		duration: contact + 0.95,
+		runner: (age: number) => blend([x, z], [x, 5 + gain], age / contact),
+	};
+}
 export type Run = NonNullable<ReturnType<typeof handoff>>;
-export type Ending = ReturnType<typeof resolve> | Run;
+export type Ending =
+	ReturnType<typeof resolve> | Run | ReturnType<typeof scramble>;
